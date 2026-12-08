@@ -1,0 +1,461 @@
+const express = require('express'),
+  http = require('http'),
+  fs = require('fs'),
+  path = require('path');
+const QR = require('qrcode');
+const { Server } = require('socket.io');
+const { Pool } = require('pg');
+
+const PORT = process.env.PORT || 3000;
+const KEY = process.env.ADMIN_KEY || 'admin1234';
+const MAX_WINNERS = 3;
+const DATA = path.join(__dirname, 'data');
+const SAVE = path.join(DATA, 'state.json');
+// 데이터 파일(CSV)을 찾는 순서: DATA_DIR → /etc/secrets(Render Secret Files) → data/ → data/sample/
+const DIRS = [process.env.DATA_DIR, '/etc/secrets', DATA, path.join(DATA, 'sample')].filter(
+  Boolean,
+);
+const findFile = (f) => DIRS.map((d) => path.join(d, f)).find((p) => fs.existsSync(p));
+const app = express(),
+  srv = http.createServer(app),
+  io = new Server(srv);
+
+// ---------- CSV 읽기 (따옴표, 줄바꿈, BOM 처리) ----------
+function csv(f) {
+  const p = findFile(f);
+  if (!p) return [];
+  console.log('데이터 읽는 중:', p);
+  const t = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+  const rows = [];
+  let r = [],
+    c = '',
+    q = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) {
+      if (ch == '"' && t[i + 1] == '"') {
+        c += '"';
+        i++;
+      } else if (ch == '"') q = false;
+      else c += ch;
+    } else if (ch == '"') q = true;
+    else if (ch == ',') {
+      r.push(c);
+      c = '';
+    } else if (ch == '\n' || ch == '\r') {
+      if (ch == '\r' && t[i + 1] == '\n') i++;
+      r.push(c);
+      c = '';
+      rows.push(r);
+      r = [];
+    } else c += ch;
+  }
+  if (c || r.length) {
+    r.push(c);
+    rows.push(r);
+  }
+  const [h, ...b] = rows.filter((x) => x.some((v) => v.trim()));
+  if (!h) return [];
+  return b.map((x) => Object.fromEntries(h.map((k, i) => [k.trim(), (x[i] || '').trim()])));
+}
+
+// ---------- 초기 상태 ----------
+function init() {
+  const people = csv('people.csv').map((p, i) => ({
+    id: 'p' + i,
+    name: p['이름'],
+    group: p['소속'],
+    info: p['구분정보(동명이인용)'] || '',
+    token: null,
+  }));
+  const items = csv('items.csv').map((x, i) => ({
+    id: 'i' + i,
+    name: x['소장품명'],
+    desc: x['한줄설명'],
+    img: x['사진파일명'],
+    donor: `${x['기증자 이름']} (${x['기증자 소속']})`,
+    start: +x['시작가(원)'] || 1000,
+    step: +x['입찰단위(원)'] || 1000,
+    status: 'wait',
+    price: 0,
+    by: null,
+    bids: [],
+  }));
+  const quiz = csv('quiz.csv').map((x) => {
+    const t = x['유형(객관식/OX)'];
+    return {
+      type: t,
+      text: x['문제'],
+      ans: x['정답번호'],
+      secs: +x['제한시간(초)'] || 0,
+      img: x['이미지파일명'],
+      choices:
+        t == 'OX'
+          ? ['O', 'X']
+          : t == '단답형'
+            ? []
+            : [1, 2, 3, 4].map((k) => x['보기' + k]).filter(Boolean),
+    };
+  });
+  return { people, items, quiz, ...fresh() };
+}
+const fresh = () => ({
+  live: null,
+  lastSold: null,
+  phase: 'idle',
+  q: -1,
+  qOpen: false,
+  qStart: 0,
+  wins: {},
+  tried: {},
+});
+
+// ---------- 저장 (Postgres 또는 파일) ----------
+let S;
+const DB = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)
+        ? false
+        : { rejectUnauthorized: false },
+    })
+  : null;
+async function load() {
+  let s;
+  if (DB) {
+    await DB.query(
+      'CREATE TABLE IF NOT EXISTS app_state(id int PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz DEFAULT now())',
+    );
+    const r = await DB.query('SELECT data FROM app_state WHERE id=1');
+    s = r.rows[0] && r.rows[0].data;
+  } else if (fs.existsSync(SAVE)) s = JSON.parse(fs.readFileSync(SAVE, 'utf8'));
+  return s ? { ...fresh(), ...s } : init();
+}
+let tm;
+function save() {
+  clearTimeout(tm);
+  tm = setTimeout(async () => {
+    try {
+      if (DB)
+        await DB.query(
+          'INSERT INTO app_state(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=now()',
+          [JSON.stringify(S)],
+        );
+      else fs.writeFileSync(SAVE, JSON.stringify(S));
+    } catch (e) {
+      console.error('save failed', e.message);
+    }
+  }, 300);
+}
+
+// ---------- 도우미 ----------
+const person = (id) => S.people.find((p) => p.id == id);
+const nm = (id) => {
+  const p = person(id);
+  return p ? `${p.name} (${p.group})` : null;
+};
+const norm = (s) =>
+  String(s)
+    .toLowerCase()
+    .replace(/[\s.,!?\-_]/g, '');
+const judge = (q, a) =>
+  q.type == '단답형'
+    ? q.ans.split('|').some((x) => norm(x) == norm(a))
+    : String(a) == String(q.ans);
+const ansText = (q) => (q.choices.length ? q.choices[q.ans - 1] : q.ans.split('|')[0]);
+
+// 현재 문제의 정답자 추가 (최대 3명, 3명이 차면 자동 마감). 순위를 반환, 불가하면 0
+function addWinner(pid, ms) {
+  const list = S.wins[S.q] || (S.wins[S.q] = []);
+  if (list.length >= MAX_WINNERS || list.some((w) => w.pid == pid)) return 0;
+  list.push({ pid, ms });
+  const t = S.tried[S.q] || (S.tried[S.q] = []);
+  if (!t.includes(pid)) t.push(pid);
+  if (list.length >= MAX_WINNERS) S.qOpen = false;
+  return list.length;
+}
+function closeItem(it) {
+  it.status = it.bids.length ? 'sold' : 'unsold';
+  if (S.live == it.id) S.live = null;
+  S.lastSold = it.status == 'sold' ? it.id : null;
+}
+function startNext(id) {
+  const it = id ? S.items.find((x) => x.id == id) : S.items.find((x) => x.status == 'wait');
+  if (S.live != null || !it || it.status != 'wait') return;
+  it.status = 'live';
+  S.live = it.id;
+  S.lastSold = null;
+  S.phase = 'auction';
+}
+
+// ---------- 화면에 보낼 상태 ----------
+function view() {
+  const q = S.quiz[S.q],
+    sold = S.items.find((i) => i.id == S.lastSold);
+  return {
+    now: Date.now(),
+    phase: S.phase,
+    liveId: S.live,
+    groups: [...new Set(S.people.map((p) => p.group))],
+    people: S.people.map((p) => ({
+      id: p.id,
+      group: p.group,
+      taken: !!p.token,
+      label: `${p.name} (${p.group})` + (p.info ? ' · ' + p.info : ''),
+    })),
+    items: S.items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      desc: i.desc,
+      img: i.img,
+      donor: i.donor,
+      status: i.status,
+      start: i.start,
+      step: i.step,
+      n: i.bids.length,
+      price: i.bids.length ? i.price : i.start,
+      by: nm(i.by),
+    })),
+    sold: sold ? { name: sold.name, price: sold.price, by: nm(sold.by), donor: sold.donor } : null,
+    q: q
+      ? {
+          no: S.q + 1,
+          total: S.quiz.length,
+          type: q.type,
+          text: q.text,
+          choices: q.choices,
+          img: q.img,
+          open: S.qOpen,
+          end: S.qOpen && q.secs ? S.qStart + q.secs * 1000 : 0,
+          ans: S.qOpen ? null : ansText(q),
+        }
+      : null,
+    wins: Object.entries(S.wins).flatMap(([k, a]) =>
+      a.map((w, r) => ({ q: +k + 1, rank: r + 1, pid: w.pid, who: nm(w.pid), ms: w.ms })),
+    ),
+  };
+}
+function push() {
+  const v = view();
+  for (const [, s] of io.sockets.sockets) {
+    const p = person(s.data.pid);
+    const answered = !!p && (S.tried[S.q] || []).includes(p.id);
+    s.emit('state', {
+      ...v,
+      me: p ? { id: p.id, label: `${p.name} (${p.group})`, answered } : null,
+    });
+  }
+  save();
+}
+
+// ---------- 진행자 명령 ----------
+function cmd(c) {
+  const it = c.id && S.items.find((x) => x.id == c.id);
+  switch (c.t) {
+    case 'live':
+      startNext(c.id);
+      break;
+    case 'sell': {
+      const cur = S.items.find((x) => x.id == S.live);
+      if (cur) closeItem(cur);
+      if (c.next) startNext();
+      break;
+    }
+    case 'undosell': {
+      const s = S.items.find((x) => x.id == S.lastSold);
+      if (s && S.live == null) {
+        s.status = 'live';
+        S.live = s.id;
+        S.lastSold = null;
+      }
+      break;
+    }
+    case 'undo':
+      if (it && it.bids.length) {
+        it.bids.pop();
+        const b = it.bids[it.bids.length - 1];
+        it.price = b ? b.amount : 0;
+        it.by = b ? b.pid : null;
+      }
+      break;
+    case 'retry':
+      S.items.forEach((i) => {
+        if (i.status == 'unsold') i.status = 'wait';
+      });
+      break;
+    case 'phase':
+      S.phase = c.phase;
+      break;
+    case 'q':
+      if (S.q < S.quiz.length - 1) {
+        S.q++;
+        S.qOpen = true;
+        S.qStart = Date.now();
+        S.phase = 'quiz';
+      }
+      break;
+    case 'qclose':
+      S.qOpen = false;
+      break;
+    case 'qopen':
+      if (S.q >= 0) {
+        S.qOpen = true;
+        S.qStart = Date.now();
+      }
+      break;
+    case 'accept':
+      if (S.q >= 0 && person(c.pid)) addWinner(c.pid, null);
+      break;
+    case 'unwin':
+      if (S.wins[S.q]) S.wins[S.q] = S.wins[S.q].filter((w) => w.pid != c.pid);
+      break;
+    case 'release': {
+      const p = person(c.pid);
+      if (p) p.token = null;
+      break;
+    }
+    case 'addp':
+      if (c.name)
+        S.people.push({
+          id: 'p' + Date.now(),
+          name: c.name,
+          group: c.group,
+          info: c.info || '',
+          token: null,
+        });
+      break;
+  }
+}
+
+// 퀴즈 제한시간이 있는 문제는 시간이 지나면 자동 마감
+setInterval(() => {
+  const q = S && S.quiz[S.q];
+  if (S && S.qOpen && q && q.secs && Date.now() - S.qStart > q.secs * 1000) {
+    S.qOpen = false;
+    push();
+  }
+}, 500);
+
+io.on('connection', (s) => {
+  const P = () => person(s.data.pid);
+  s.on('hello', ({ token } = {}) => {
+    const p = token && S.people.find((x) => x.token == token);
+    if (p) s.data.pid = p.id;
+    push();
+  });
+  s.on('claim', ({ id }) => {
+    const p = person(id);
+    if (!p || p.token) return s.emit('msg', '이미 선택된 이름입니다');
+    p.token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    s.data.pid = p.id;
+    s.emit('token', p.token);
+    push();
+  });
+  s.on('bid', ({ id, amount }) => {
+    const p = P(),
+      it = S.items.find((x) => x.id == id);
+    amount = Math.floor(+amount);
+    if (!p || !it || it.status != 'live') return s.emit('msg', '지금은 입찰할 수 없습니다');
+    const min = it.bids.length ? it.price + it.step : it.start;
+    if (!(amount >= min))
+      return s.emit('msg', '현재가가 바뀌었어요. 최소 ' + min.toLocaleString() + '원');
+    it.bids.push({ pid: p.id, amount, t: Date.now() });
+    it.price = amount;
+    it.by = p.id;
+    push();
+  });
+  s.on('answer', ({ text }) => {
+    const p = P(),
+      q = S.quiz[S.q];
+    if (!p || !q || !S.qOpen) return;
+    const tried = S.tried[S.q] || (S.tried[S.q] = []);
+    if (tried.includes(p.id)) return s.emit('msg', '이미 답을 제출했어요');
+    tried.push(p.id);
+    if (judge(q, text)) {
+      const rank = addWinner(p.id, Date.now() - S.qStart);
+      s.emit('msg', rank ? `정답! ${rank}등입니다 🎉` : '정답이지만 아쉽게 늦었어요');
+    } else s.emit('msg', '오답이에요');
+    push();
+  });
+  s.on('admin', ({ key } = {}) => {
+    if (key == KEY) {
+      s.data.admin = true;
+      push();
+    } else s.emit('msg', '관리자 키가 올바르지 않습니다');
+  });
+  s.on('cmd', (c) => {
+    if (s.data.admin) {
+      cmd(c);
+      push();
+    }
+  });
+});
+
+// ---------- 웹 경로 ----------
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+['/', '/admin', '/screen'].forEach((p) =>
+  app.get(p, (q, r) => r.sendFile(path.join(__dirname, 'public/index.html'))),
+);
+const base = (q) =>
+  process.env.PUBLIC_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  `${q.headers['x-forwarded-proto'] || q.protocol}://${q.headers.host}`;
+app.get('/qr.svg', async (q, r) =>
+  r.type('svg').send(await QR.toString(base(q), { type: 'svg', margin: 1 })),
+);
+app.get('/healthz', (q, r) => r.send('ok'));
+app.get('/reset', (q, r) => {
+  if (q.query.key != KEY || q.query.confirm != 'yes')
+    return r.status(403).send('key와 confirm=yes가 필요합니다');
+  S = init();
+  push();
+  r.send('초기화 완료: CSV를 다시 불러왔습니다');
+});
+app.get('/export/results.csv', (q, r) => {
+  if (q.query.key != KEY) return r.sendStatus(403);
+  const label = { sold: '낙찰', unsold: '유찰', live: '진행중', wait: '대기' };
+  const rows = [['[경매 결과]'], ['소장품', '기증자', '낙찰자', '금액(원)', '상태']];
+  const per = {};
+  S.items.forEach((i) => {
+    const sold = i.status == 'sold';
+    rows.push([i.name, i.donor, sold ? nm(i.by) : '', sold ? i.price : '', label[i.status]]);
+    if (sold) {
+      const k = nm(i.by);
+      per[k] = per[k] || { n: 0, sum: 0 };
+      per[k].n++;
+      per[k].sum += i.price;
+    }
+  });
+  rows.push([], ['[낙찰자별 합계 (정산용)]'], ['이름', '낙찰 개수', '합계(원)']);
+  Object.entries(per).forEach(([k, v]) => rows.push([k, v.n, v.sum]));
+  rows.push([], ['[퀴즈 문제별 순위]'], ['문제', '순위', '이름', '응답시간(ms)']);
+  const cnt = {};
+  Object.entries(S.wins).forEach(([k, a]) =>
+    a.forEach((w, i) => {
+      rows.push(['Q' + (+k + 1), i + 1, nm(w.pid), w.ms == null ? '(진행자 인정)' : w.ms]);
+      const n = nm(w.pid);
+      cnt[n] = cnt[n] || [0, 0, 0];
+      cnt[n][i]++;
+    }),
+  );
+  rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등']);
+  Object.entries(cnt).forEach(([k, v]) => rows.push([k, ...v]));
+  const body = rows
+    .map((x) => x.map((v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  r.type('text/csv; charset=utf-8').send('\uFEFF' + body);
+});
+
+load()
+  .then((x) => {
+    S = x;
+    srv.listen(PORT, () =>
+      console.log(
+        `http://localhost:${PORT}  (진행자: /admin?key=${KEY}  프로젝터: /screen)  저장: ${DB ? 'Postgres' : '파일'}`,
+      ),
+    );
+  })
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>2026 연구실 송년회</title>
+    <style>
+      :root {
+        --bg: #fbf3ea;
+        --cd: #fffdf9;
+        --tx: #2a1a1a;
+        --mu: #7a6a64;
+        --ac: #c62828;
+        --ln: #ecd9c8;
+        --ok: #1f7a3a;
+        --gd: #c9a227;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f2418;
+          --cd: #17331f;
+          --tx: #f8efe6;
+          --mu: #a9bfae;
+          --ac: #ff6b6b;
+          --ln: #2c4f38;
+          --ok: #8ce99a;
+          --gd: #e6c34a;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--tx);
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          'Apple SD Gothic Neo',
+          'Noto Sans KR',
+          sans-serif;
+        padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+      }
+      #v {
+        padding: 14px;
+        max-width: 600px;
+        margin: 0 auto;
+      }
+      .scr #v {
+        max-width: 900px;
+        font-size: 22px;
+      }
+      .hd {
+        background: linear-gradient(135deg, #b71c1c, #1b5e20);
+        color: #fff;
+        text-align: center;
+        padding: 12px;
+        border-radius: 14px;
+        font-weight: 800;
+        margin-bottom: 12px;
+        border: 2px solid var(--gd);
+      }
+      .c {
+        background: var(--cd);
+        border: 1px solid var(--ln);
+        border-top: 3px solid var(--gd);
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      .c h3 {
+        margin: 0 0 2px;
+        font-size: 16px;
+      }
+      .mu,
+      .note {
+        color: var(--mu);
+        font-size: 13px;
+      }
+      .note {
+        margin: 0 0 10px;
+      }
+      .pr {
+        font-size: 24px;
+        font-weight: 800;
+        color: var(--ac);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .b {
+        flex: 1;
+        min-width: 84px;
+        padding: 11px 8px;
+        border-radius: 10px;
+        border: 1px solid var(--ln);
+        background: var(--bg);
+        color: var(--tx);
+        font: inherit;
+        font-weight: 600;
+      }
+      .b.p {
+        background: var(--ac);
+        border-color: var(--ac);
+        color: #fff;
+      }
+      .b.ok {
+        background: var(--ok);
+        border-color: var(--ok);
+        color: #fff;
+      }
+      .b:disabled {
+        opacity: 0.4;
+      }
+      .opt {
+        display: block;
+        width: 100%;
+        text-align: left;
+        margin-top: 8px;
+      }
+      .tag {
+        background: var(--ac);
+        color: #fff;
+        font-size: 11px;
+        padding: 1px 8px;
+        border-radius: 99px;
+        margin-right: 6px;
+      }
+      input,
+      select {
+        flex: 1;
+        min-width: 0;
+        padding: 10px;
+        border-radius: 10px;
+        border: 1px solid var(--ln);
+        background: var(--bg);
+        color: var(--tx);
+        font: inherit;
+      }
+      img {
+        max-width: 100%;
+        max-height: 260px;
+        border-radius: 10px;
+      }
+      .big {
+        text-align: center;
+      }
+      .big .pr {
+        font-size: 44px;
+      }
+      .tm {
+        font-size: 34px;
+        font-weight: 800;
+      }
+      .it {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--ln);
+      }
+      .mod {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .mod > div {
+        background: var(--cd);
+        border-radius: 16px;
+        padding: 20px;
+        width: 80%;
+        max-width: 320px;
+        text-align: center;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 30px;
+        transform: translateX(-50%);
+        background: #222;
+        color: #fff;
+        padding: 10px 16px;
+        border-radius: 99px;
+        display: none;
+      }
+      .bb {
+        padding: 18px 8px;
+        font-size: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="v"></div>
+    <div id="toast"></div>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const W = (n) => Number(n).toLocaleString('ko-KR') + '원';
+      const ROLE = location.pathname.slice(1) || 'p';
+      const KEYQ = new URLSearchParams(location.search).get('key') || '';
+      if (ROLE == 'screen') document.body.classList.add('scr');
+      const sock = io();
+      let S = null,
+        sk = 0,
+        tab = 'a',
+        phase = null,
+        grp = '',
+        pend = null,
+        bid = null;
+
+      sock.on('connect', () =>
+        ROLE == 'admin'
+          ? sock.emit('admin', { key: KEYQ })
+          : sock.emit('hello', { token: ROLE == 'p' ? localStorage.tok : null }),
+      );
+      sock.on('state', (s) => {
+        S = s;
+        sk = s.now - Date.now();
+        if (s.phase !== phase) {
+          phase = s.phase;
+          tab = phase == 'quiz' ? 'q' : 'a';
+        } // 진행 단계가 바뀌면 화면 자동 전환
+        render();
+      });
+      sock.on('token', (t) => (localStorage.tok = t));
+      sock.on('msg', (m) => {
+        const t = $('#toast');
+        t.textContent = m;
+        t.style.display = 'block';
+        setTimeout(() => (t.style.display = 'none'), 2500);
+      });
+      const left = (e) => Math.max(0, Math.ceil((e - (Date.now() + sk)) / 1000));
+      setInterval(
+        () =>
+          document.querySelectorAll('[data-end]').forEach((e) => {
+            const t = +e.dataset.end;
+            e.textContent = t ? left(t) + '초' : '';
+          }),
+        500,
+      );
+      const cmd = (o) => sock.emit('cmd', o);
+      const minBid = (i) => (i.n ? i.price + i.step : i.start);
+      const pic = (f) => (f ? `<img src="/img/${f}" onerror="this.remove()">` : '');
+
+      // ----- 경매 카드들 -----
+      function liveCard(i) {
+        const m = minBid(i);
+        const btns = [0, 2, 9]
+          .map((k) => {
+            const a = m + i.step * k;
+            return `<button class="b" onclick="bid={id:'${i.id}',a:${a}};render()">${W(a)}</button>`;
+          })
+          .join('');
+        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c">${pic(i.img)}<h3><span class="tag">LIVE</span>${i.name}</h3>
+    <div class="mu">${i.desc || ''} · ${i.donor || ''}</div><div class="pr">${W(i.price)}</div>
+    <div class="${ROLE == 'screen' ? '' : 'mu'}">${i.by ? '최고 입찰자 <b>' + i.by + '</b>' : '첫 입찰을 기다리는 중'}</div>
+    ${ROLE == 'p' && S.me ? `<div class="row">${btns}</div>` : ''}</div>`;
+      }
+      function soldCard() {
+        const s = S.sold;
+        return `<div class="big c"><div class="mu">낙찰</div><h2>${s.name}</h2><div class="pr">${W(s.price)}</div>
+    <div><b>${s.by}</b> 님</div><p class="mu">정산은 행사 후 계좌이체로 안내됩니다</p></div>`;
+      }
+      const idleCard = (t) => `<div class="c mu">${t}</div>`;
+
+      // ----- 퀴즈 -----
+      function winBox(no) {
+        const w = S.wins.filter((x) => x.q == no);
+        const line = (x) =>
+          `${x.rank}등 ${x.who}${x.ms != null ? ' (' + (x.ms / 1000).toFixed(2) + '초)' : ''}`;
+        return `<p>${w.map(line).join('<br>') || '<span class="mu">아직 정답자가 없어요</span>'}</p>`;
+      }
+      function sendA() {
+        const v = $('#ans').value.trim();
+        if (v) {
+          sock.emit('answer', { text: v });
+          $('#ans').value = '';
+        }
+      }
+      function Q() {
+        const q = S.q;
+        if (!q) return idleCard('퀴즈 대기 중입니다.');
+        let input = '';
+        if (ROLE == 'p' && q.open) {
+          if (!S.me) input = '<p class="mu">이름을 선택해야 답을 낼 수 있어요</p>';
+          else if (S.me.answered) input = '<p class="mu">답을 제출했어요. 결과를 기다려주세요</p>';
+          else if (q.choices.length)
+            input = q.choices
+              .map(
+                (c, k) =>
+                  `<button class="b opt" onclick="sock.emit('answer',{text:'${k + 1}'})">${c}</button>`,
+              )
+              .join('');
+          else
+            input = `<div class="row"><input id="ans" placeholder="정답 입력" onkeydown="if(event.key=='Enter')sendA()"><button class="b p" onclick="sendA()">제출</button></div>`;
+        } else if (ROLE == 'screen' && q.choices.length)
+          input = q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('');
+        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${input}
+    <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : '마감' + (q.ans ? ' · 정답: ' + q.ans : '')}</p>${winBox(q.no)}</div>`;
+      }
+
+      // ----- 참가자 / 프로젝터 / 진행자 화면 -----
+      function P() {
+        if (!S.me) {
+          const chips = ['', ...S.groups]
+            .map(
+              (x) =>
+                `<button class="b ${grp == x ? 'p' : ''}" style="${x ? 'flex:1 1 0;min-width:0' : 'flex:1 1 100%'}" onclick="grp='${x}';render()">${x || '전체'}</button>`,
+            )
+            .join('');
+          const names = S.people
+            .filter((p) => !grp || p.group == grp)
+            .map(
+              (p) =>
+                `<button class="b opt" ${p.taken ? 'disabled' : ''} onclick="pend='${p.id}';render()">${p.label}${p.taken ? ' (선택됨)' : ''}</button>`,
+            )
+            .join('');
+          return `<p class="note">소속을 고른 뒤 본인 이름을 선택하세요.</p><div class="row">${chips}</div>${names}`;
+        }
+        const head = `<p class="note">${S.me.label}님 접속 중</p><div class="row">
+    <button class="b ${tab == 'a' ? 'p' : ''}" onclick="tab='a';render()">경매</button>
+    <button class="b ${tab == 'q' ? 'p' : ''}" onclick="tab='q';render()">퀴즈</button></div>`;
+        if (tab == 'q') return head + Q();
+        const live = S.items.find((i) => i.id == S.liveId);
+        return (
+          head +
+          (live
+            ? liveCard(live)
+            : S.sold
+              ? soldCard()
+              : idleCard('다음 소장품을 기다리는 중이에요'))
+        );
+      }
+      function Sc() {
+        const live = S.items.find((i) => i.id == S.liveId);
+        if (live) return liveCard(live);
+        if (S.phase == 'quiz' && S.q) return Q();
+        if (S.sold && S.phase == 'auction') return soldCard();
+        return `<div class="big c"><h2>QR로 접속하세요</h2><img src="/qr.svg" style="width:220px;background:#fff"></div>`;
+      }
+      function A() {
+        const st = { wait: '대기', live: 'LIVE', sold: '낙찰', unsold: '유찰' };
+        const live = S.items.find((i) => i.id == S.liveId),
+          q = S.q;
+        const items = S.items
+          .map(
+            (i) => `<div class="it"><b>${i.name}</b>
+    <span class="mu">${st[i.status]} · ${W(i.price)} · ${i.by || '-'}</span>
+    <div class="row">${i.status == 'wait' && !live ? `<button class="b" onclick="cmd({t:'live',id:'${i.id}'})">이 품목 시작</button>` : ''}
+    ${i.n && i.status == 'live' ? `<button class="b" onclick="cmd({t:'undo',id:'${i.id}'})">마지막 입찰 취소</button>` : ''}</div></div>`,
+          )
+          .join('');
+        const mine = q ? S.wins.filter((w) => w.q == q.no) : [];
+        return `<p class="note">진행자 화면 · 현재 단계: ${S.phase}</p>
+<div class="c"><h3>경매</h3><div class="mu">${live ? 'LIVE: ' + live.name + ' · ' + W(live.price) + ' · ' + (live.by || '입찰 없음') : '진행 중인 품목 없음'}</div>
+  <div class="row"><button class="b p bb" ${live ? 'disabled' : ''} onclick="cmd({t:'live'})">다음 품목 시작</button></div>
+  <div class="row"><button class="b ok bb" ${live ? '' : 'disabled'} onclick="cmd({t:'sell'})">낙찰 확정</button>
+  <button class="b ok bb" ${live ? '' : 'disabled'} onclick="cmd({t:'sell',next:true})">낙찰 확정 + 다음 품목</button></div>
+  <div class="row"><button class="b" ${S.sold && !live ? '' : 'disabled'} onclick="cmd({t:'undosell'})">낙찰 되돌리기</button>
+  <button class="b" onclick="cmd({t:'retry'})">유찰 품목 다시 열기</button></div></div>
+<div class="c"><h3>화면 단계</h3><div class="row"><button class="b ${S.phase == 'auction' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'auction'})">경매 화면</button>
+  <button class="b ${S.phase == 'quiz' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'quiz'})">퀴즈 화면</button>
+  <button class="b" onclick="cmd({t:'phase',phase:'idle'})">대기(QR) 화면</button></div></div>
+<div class="c"><h3>퀴즈</h3><div class="mu">${q ? 'Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}</div>
+  <div class="row"><button class="b p bb" onclick="cmd({t:'q'})">다음 문제</button><button class="b" onclick="cmd({t:'qclose'})">입력 마감</button>
+  <button class="b" onclick="cmd({t:'qopen'})">입력 다시 열기</button></div>
+  ${mine.map((w) => `<div>${w.rank}등 ${w.who} <a href="#" onclick="cmd({t:'unwin',pid:'${w.pid}'});return false">취소</a></div>`).join('')}
+  <div class="row"><select id="wp">${S.people.map((p) => `<option value="${p.id}">${p.label}</option>`).join('')}</select>
+  <button class="b" onclick="cmd({t:'accept',pid:$('#wp').value})">정답 인정</button></div></div>
+<div class="c"><h3>소장품 (${S.items.length})</h3>${items}</div>
+<div class="c"><h3>참가자 추가</h3><div class="row"><select id="ag">${S.groups.map((g) => `<option>${g}</option>`).join('')}</select>
+  <input id="an" placeholder="이름"><input id="ai" placeholder="구분정보"></div><div class="row"><button class="b p" onclick="addP()">추가</button></div></div>
+<div class="c"><h3>접속 현황</h3>${
+          S.people
+            .filter((p) => p.taken)
+            .map(
+              (p) =>
+                `<div class="mu">${p.label} <a href="#" onclick="cmd({t:'release',pid:'${p.id}'});return false">해제</a></div>`,
+            )
+            .join('') || '<div class="mu">없음</div>'
+        }</div>
+<div class="c"><a href="/export/results.csv?key=${encodeURIComponent(KEYQ)}">결과 CSV 내려받기</a></div>`;
+      }
+      function addP() {
+        cmd({
+          t: 'addp',
+          name: $('#an').value.trim(),
+          group: $('#ag').value,
+          info: $('#ai').value.trim(),
+        });
+        $('#an').value = '';
+        $('#ai').value = '';
+      }
+      function modal() {
+        if (pend) {
+          const p = S.people.find((x) => x.id == pend);
+          return `<div class="mod"><div><p><b>${p.label}</b>님이 맞나요?</p><div class="row"><button class="b" onclick="pend=null;render()">아니요</button>
+      <button class="b p" onclick="sock.emit('claim',{id:pend});pend=null">맞아요</button></div></div></div>`;
+        }
+        if (bid)
+          return `<div class="mod"><div><p><b>${W(bid.a)}</b>에 입찰할까요?</p><div class="row"><button class="b" onclick="bid=null;render()">취소</button>
+    <button class="b p" onclick="sock.emit('bid',bid);bid=null;render()">입찰</button></div></div></div>`;
+        return '';
+      }
+      function render() {
+        if (!S) return;
+        const keep = {};
+        document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
+        const f = document.activeElement && document.activeElement.id;
+        $('#v').innerHTML =
+          '<div class="hd">🎄 2026 연구실 송년회 ✨</div>' +
+          (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
+          modal();
+        for (const k in keep) {
+          const e = document.getElementById(k);
+          if (e) e.value = keep[k];
+        }
+        if (f) {
+          const e = document.getElementById(f);
+          if (e && e.focus) e.focus();
+        }
+      }
+    </script>
+  </body>
+</html>

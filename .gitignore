@@ -1,0 +1,20 @@
+# 패키지, 환경설정
+node_modules/
+.env
+.env.*
+
+# 진행 상태 (실명, 입찰 기록, 접속 토큰 포함)
+data/state.json
+
+# 실제 명단·소장품·퀴즈 데이터는 커밋하지 않습니다 (샘플은 data/sample/ 에 있음)
+data/*.csv
+data/*.xlsx
+*.xlsx
+
+# 행사 결과 파일 (낙찰자별 정산 금액 포함)
+exports/
+*results*.csv
+
+# 운영체제 파일
+.DS_Store
+Thumbs.db

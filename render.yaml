@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: party-app
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: party-db
+          property: connectionString
+      - key: ADMIN_KEY
+        sync: false
+databases:
+  - name: party-db
+    plan: free
