@@ -8,6 +8,10 @@ const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
 const KEY = process.env.ADMIN_KEY || 'admin1234';
+const GROUPS = (process.env.GROUPS || '예방의학교실,의공학교실,의료인문학')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const MAX_WINNERS = 3;
 const DATA = path.join(__dirname, 'data');
 const SAVE = path.join(DATA, 'state.json');
@@ -59,15 +63,8 @@ function csv(f) {
   return b.map((x) => Object.fromEntries(h.map((k, i) => [k.trim(), (x[i] || '').trim()])));
 }
 
-// ---------- 초기 상태 ----------
+// ---------- 초기 상태 (참가자는 QR로 접속하며 직접 등록) ----------
 function init() {
-  const people = csv('people.csv').map((p, i) => ({
-    id: 'p' + i,
-    name: p['이름'],
-    group: p['소속'],
-    info: p['구분정보(동명이인용)'] || '',
-    token: null,
-  }));
   const items = csv('items.csv').map((x, i) => ({
     id: 'i' + i,
     name: x['소장품명'],
@@ -97,12 +94,14 @@ function init() {
             : [1, 2, 3, 4].map((k) => x['보기' + k]).filter(Boolean),
     };
   });
-  return { people, items, quiz, ...fresh() };
+  return { people: [], items, quiz, ...fresh() };
 }
+// phase: 프로젝터 화면 단계 / focus: 참가자 폰이 자동으로 따라가는 탭 (품목 시작, 문제 시작 때만 바뀜)
 const fresh = () => ({
   live: null,
   lastSold: null,
   phase: 'idle',
+  focus: 'auction',
   q: -1,
   qOpen: false,
   qStart: 0,
@@ -163,6 +162,7 @@ const judge = (q, a) =>
     ? q.ans.split('|').some((x) => norm(x) == norm(a))
     : String(a) == String(q.ans);
 const ansText = (q) => (q.choices.length ? q.choices[q.ans - 1] : q.ans.split('|')[0]);
+const token = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 // 현재 문제의 정답자 추가 (최대 3명, 3명이 차면 자동 마감). 순위를 반환, 불가하면 0
 function addWinner(pid, ms) {
@@ -186,6 +186,7 @@ function startNext(id) {
   S.live = it.id;
   S.lastSold = null;
   S.phase = 'auction';
+  S.focus = 'auction';
 }
 
 // ---------- 화면에 보낼 상태 ----------
@@ -195,14 +196,9 @@ function view() {
   return {
     now: Date.now(),
     phase: S.phase,
+    focus: S.focus,
     liveId: S.live,
-    groups: [...new Set(S.people.map((p) => p.group))],
-    people: S.people.map((p) => ({
-      id: p.id,
-      group: p.group,
-      taken: !!p.token,
-      label: `${p.name} (${p.group})` + (p.info ? ' · ' + p.info : ''),
-    })),
+    groups: GROUPS,
     items: S.items.map((i) => ({
       id: i.id,
       name: i.name,
@@ -237,11 +233,18 @@ function view() {
 }
 function push() {
   const v = view();
+  const people = S.people.map((p) => ({
+    id: p.id,
+    group: p.group,
+    taken: !!p.token,
+    label: `${p.name} (${p.group})`,
+  }));
   for (const [, s] of io.sockets.sockets) {
     const p = person(s.data.pid);
     const answered = !!p && (S.tried[S.q] || []).includes(p.id);
     s.emit('state', {
       ...v,
+      people: s.data.admin ? people : [], // 참가자 명단은 진행자에게만 보냄
       me: p ? { id: p.id, label: `${p.name} (${p.group})`, answered } : null,
     });
   }
@@ -285,13 +288,14 @@ function cmd(c) {
       break;
     case 'phase':
       S.phase = c.phase;
-      break;
+      break; // 프로젝터 화면만 바꿈
     case 'q':
       if (S.q < S.quiz.length - 1) {
         S.q++;
         S.qOpen = true;
         S.qStart = Date.now();
         S.phase = 'quiz';
+        S.focus = 'quiz';
       }
       break;
     case 'qclose':
@@ -310,20 +314,18 @@ function cmd(c) {
       if (S.wins[S.q]) S.wins[S.q] = S.wins[S.q].filter((w) => w.pid != c.pid);
       break;
     case 'release': {
+      // 접속 해제: 해당 기기를 즉시 입장 화면으로 돌려보냄
       const p = person(c.pid);
-      if (p) p.token = null;
+      if (!p) break;
+      p.token = null;
+      for (const [, k] of io.sockets.sockets) {
+        if (k.data.pid == p.id) {
+          k.data.pid = null;
+          k.emit('msg', '진행자가 접속을 해제했어요. 다시 입장해주세요');
+        }
+      }
       break;
     }
-    case 'addp':
-      if (c.name)
-        S.people.push({
-          id: 'p' + Date.now(),
-          name: c.name,
-          group: c.group,
-          info: c.info || '',
-          token: null,
-        });
-      break;
   }
 }
 
@@ -338,20 +340,40 @@ setInterval(() => {
 
 io.on('connection', (s) => {
   const P = () => person(s.data.pid);
-  s.on('hello', ({ token } = {}) => {
-    const p = token && S.people.find((x) => x.token == token);
+  s.on('hello', ({ token: t } = {}) => {
+    const p = t && S.people.find((x) => x.token == t);
     if (p) s.data.pid = p.id;
     push();
   });
-  s.on('claim', ({ id }) => {
-    const p = person(id);
-    if (!p || p.token) return s.emit('msg', '이미 선택된 이름입니다');
-    p.token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  // 입장: 소속 선택 + 이름 입력
+  s.on('join', ({ group, name, token: t } = {}) => {
+    name = String(name || '')
+      .replace(/[<>&"'`\\]/g, '')
+      .trim()
+      .slice(0, 20);
+    if (!GROUPS.includes(group)) return s.emit('msg', '소속을 선택해주세요');
+    if (!name) return s.emit('msg', '이름을 입력해주세요');
+    let p = S.people.find((x) => x.group == group && x.name == name);
+    if (p && p.token && p.token != t)
+      return s.emit(
+        'msg',
+        '같은 소속에 같은 이름이 이미 접속해 있어요. 동명이인이면 이름 뒤에 구분 표시(예: 김민수2)를 붙여주세요',
+      );
+    if (!p) {
+      p = {
+        id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        name,
+        group,
+        token: null,
+      };
+      S.people.push(p);
+    }
+    if (!p.token) p.token = token();
     s.data.pid = p.id;
     s.emit('token', p.token);
     push();
   });
-  s.on('bid', ({ id, amount }) => {
+  s.on('bid', ({ id, amount } = {}) => {
     const p = P(),
       it = S.items.find((x) => x.id == id);
     amount = Math.floor(+amount);
@@ -362,9 +384,10 @@ io.on('connection', (s) => {
     it.bids.push({ pid: p.id, amount, t: Date.now() });
     it.price = amount;
     it.by = p.id;
+    s.emit('msg', '입찰 완료: ' + amount.toLocaleString() + '원');
     push();
   });
-  s.on('answer', ({ text }) => {
+  s.on('answer', ({ text } = {}) => {
     const p = P(),
       q = S.quiz[S.q];
     if (!p || !q || !S.qOpen) return;
@@ -409,7 +432,7 @@ app.get('/reset', (q, r) => {
     return r.status(403).send('key와 confirm=yes가 필요합니다');
   S = init();
   push();
-  r.send('초기화 완료: CSV를 다시 불러왔습니다');
+  r.send('초기화 완료: 참가자와 진행 상태를 지우고 CSV를 다시 불러왔습니다');
 });
 app.get('/export/results.csv', (q, r) => {
   if (q.query.key != KEY) return r.sendStatus(403);
