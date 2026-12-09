@@ -57,6 +57,9 @@
         font-weight: 800;
         margin-bottom: 12px;
         border: 2px solid var(--gd);
+        white-space: nowrap;
+        font-size: clamp(11px, 3.6vw, 16px);
+        letter-spacing: -0.05em;
       }
       .c {
         background: var(--cd);
@@ -211,6 +214,7 @@
       .scr .big > div { font-size: clamp(22px, 2.5vw, 32px); line-height: 1.55; }
       .sold-celebrate { animation: sold-pop 700ms ease-out both; }
       .sold-celebrate::after { content: '🎉  ✦  🎊  ✦  🎉'; display: block; margin-top: 16px; color: var(--gd); font-size: 30px; letter-spacing: 0.18em; animation: confetti 900ms ease-out both; }
+      .sale-sparkles { margin-top: 18px; color: var(--gd); font-size: clamp(28px, 4vw, 52px); letter-spacing: 0.12em; animation: confetti 900ms ease-out both; }
       @keyframes sold-pop { from { opacity: 0; transform: scale(0.92); } 60% { transform: scale(1.03); } to { opacity: 1; transform: scale(1); } }
       @keyframes confetti { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -280,7 +284,7 @@
         border-radius: 0;
         background: #145638;
         color: #f3c958;
-        font-size: clamp(17px, 2.3vw, 28px);
+        font-size: clamp(14px, 2.3vw, 28px);
         letter-spacing: -0.03em;
       }
       .scr-wrap {
@@ -289,6 +293,9 @@
         box-sizing: border-box;
         padding: 44px clamp(28px, 7vw, 88px) 58px;
         background: #145638;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
       }
       .scr-wrap::before {
         content: '✦  ●  ✦  ●  ✦  ●  ✦  ●  ✦';
@@ -336,6 +343,17 @@
         font-size: clamp(42px, 6.5vw, 82px);
         line-height: 1.15;
       }
+      .scr .big h3 {
+        font-size: clamp(42px, 6.3vw, 74px);
+        line-height: 1.2;
+      }
+      .scr .big > div {
+        font-size: clamp(28px, 3.6vw, 46px);
+        line-height: 1.55;
+      }
+      .scr .big p {
+        font-size: clamp(24px, 3vw, 38px);
+      }
       .scr .sold-celebrate > .mu:first-child {
         color: #ffe188;
         font-size: clamp(70px, 11vw, 128px);
@@ -344,8 +362,9 @@
         text-shadow: 0 5px 0 rgba(77, 34, 21, 0.34);
       }
       .scr .winter-idle {
-        padding: 42px 0;
+        padding: 42px 0 0;
         background: transparent;
+        text-align: center;
       }
       .scr .winter-idle::before,
       .scr .winter-idle::after {
@@ -354,7 +373,19 @@
       .scr .winter-idle .winter-title {
         font-size: clamp(34px, 5.2vw, 72px);
       }
+      .scr .winter-idle .winter-year {
+        display: block;
+        margin-top: 20px;
+        color: #f3c958;
+        font-size: clamp(32px, 5vw, 68px);
+        line-height: 1.1;
+      }
       .scr .qrbox {
+        flex: 0 0 auto;
+        position: static;
+        width: 200px;
+        margin-top: 34px;
+        align-self: center;
         color: #fff;
         font-size: 17px;
         font-weight: 700;
@@ -458,12 +489,12 @@
     <div class="mu">${i.desc || ''} · ${i.donor || ''}</div>
     <div class="mu">${i.n ? '현재가' : '시작가'}</div><div class="pr">${W(i.price)}</div>
     <div class="${ROLE == 'screen' ? '' : 'mu'}">${i.by ? '최고 입찰자 <b>' + i.by + '</b>' : '첫 입찰을 기다리는 중'}</div>
-    ${ROLE == 'p' && S.me ? `<div class="row">${btns}</div>` : ''}</div>`;
+    ${ROLE == 'p' && S.me && i.status == 'live' ? `<div class="row">${btns}</div>` : ''}</div>`;
       }
       function soldCard() {
         const s = S.sold;
         return `<div class="big c ${celebrateSold ? 'sold-celebrate' : ''}"><div class="mu">낙찰</div><h2>${s.name}</h2><div class="pr">${W(s.price)}</div>
-    <div><b>${s.by}</b> 님</div><p class="mu">정산은 행사 후 계좌이체로 안내됩니다</p></div>`;
+    <div><b>${s.by}</b> 님</div>${celebrateSold ? '<div class="sale-sparkles" aria-hidden="true">🎉　✦　🎊　✦　🎉</div>' : ''}<p class="mu">정산은 행사 후 계좌이체로 안내됩니다</p></div>`;
       }
       const idleCard = (t) => `<div class="c mu">${t}</div>`;
       const bigCard = (t, s) => `<div class="big c"><h2>${t}</h2><div class="mu">${s}</div></div>`;
@@ -483,10 +514,10 @@
           $('#ans').value = '';
         }
       }
-      function Q(q = S.q) {
+      function Q(q = S.q, interactive = true) {
         if (!q) return idleCard('퀴즈 대기 중입니다.');
         let input = '';
-        if (ROLE == 'p' && q.open) {
+        if (ROLE == 'p' && q.open && interactive) {
           if (S.me.answered)
             input = `<p class="mu">제출한 답: <b>${S.me.answer}</b><br>결과를 기다려주세요</p>`;
           else if (q.choices.length)
@@ -524,12 +555,16 @@
         const head = `<p class="note">${S.me.label}님 접속 중</p><div class="row">
     <button class="b ${tab == 'a' ? 'p' : ''}" onclick="tab='a';render()">경매</button>
     <button class="b ${tab == 'q' ? 'p' : ''}" onclick="tab='q';render()">퀴즈</button></div>`;
-        if (tab == 'q') return head + Q();
+        if (tab == 'q') {
+          const shownQ = S.screenQ || S.q;
+          return head + Q(shownQ, shownQ === S.q);
+        }
         const live = S.items.find((i) => i.id == S.liveId);
+        const shownItem = S.items.find((i) => i.id == S.auctionViewId) || live;
         return (
           head +
-          (live
-            ? liveCard(live)
+          (shownItem
+            ? liveCard(shownItem)
             : S.sold
               ? soldCard()
               : idleCard('다음 소장품을 기다리는 중이에요'))
@@ -547,7 +582,7 @@
           if (S.sold) return soldCard();
           return bigCard('소장품 경매', '다음 소장품을 준비하고 있어요');
         }
-        return `<div class="big c winter-idle"><div aria-hidden="true">🎄</div><div class="winter-year">2026 송년회</div><h2 class="winter-title"><span>예방의학 · 의공학</span><span>의료인문학교실 연합</span></h2></div>`;
+        return `<div class="big c winter-idle"><div aria-hidden="true">🎄</div><h2 class="winter-title"><span>예방의학 · 의공학</span><span>의료인문학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
       }
       function Sc() {
         return `<div class="scr-wrap"><div class="scr-main">${screenMain()}</div>
@@ -617,7 +652,7 @@
         document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
         const f = document.activeElement && document.activeElement.id;
         $('#v').innerHTML =
-          '<div class="hd">🎄 2026 예방의학 · 의공학 · 의료인문학 연합 송년회 ✨</div>' +
+          '<div class="hd">🎄 예방의학 · 의공학 · 의료인문학 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
         for (const k in keep) {
