@@ -263,6 +263,102 @@
         gap: 24px;
         align-items: flex-start;
       }
+      .scr {
+        background: #145638;
+        min-height: 100vh;
+      }
+      .scr #v {
+        max-width: none;
+        padding: 0;
+      }
+      .scr .hd {
+        position: relative;
+        z-index: 3;
+        margin: 0;
+        padding: 16px 28px;
+        border: 0;
+        border-radius: 0;
+        background: #145638;
+        color: #f3c958;
+        font-size: clamp(17px, 2.3vw, 28px);
+        letter-spacing: -0.03em;
+      }
+      .scr-wrap {
+        position: relative;
+        min-height: calc(100vh - 64px);
+        box-sizing: border-box;
+        padding: 44px clamp(28px, 7vw, 88px) 58px;
+        background: #145638;
+      }
+      .scr-wrap::before {
+        content: '✦  ●  ✦  ●  ✦  ●  ✦  ●  ✦';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        color: var(--gd);
+        font-size: 24px;
+        letter-spacing: 0.55em;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .scr-wrap::after {
+        content: '🎄';
+        position: absolute;
+        right: 5%;
+        bottom: 2%;
+        font-size: clamp(70px, 9vw, 130px);
+        filter: drop-shadow(0 9px 6px rgba(0, 0, 0, 0.2));
+      }
+      .scr-main,
+      .qrbox {
+        position: relative;
+        z-index: 1;
+      }
+      .scr .c {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #fffdf7;
+      }
+      .scr .c .mu {
+        color: #f6eadf;
+      }
+      .scr .big .pr,
+      .scr .pr {
+        color: #fff9e9;
+        font-size: clamp(58px, 9vw, 118px);
+        line-height: 1;
+      }
+      .scr .big h2 {
+        font-size: clamp(42px, 6.5vw, 82px);
+        line-height: 1.15;
+      }
+      .scr .sold-celebrate > .mu:first-child {
+        color: #ffe188;
+        font-size: clamp(70px, 11vw, 128px);
+        font-weight: 900;
+        line-height: 0.9;
+        text-shadow: 0 5px 0 rgba(77, 34, 21, 0.34);
+      }
+      .scr .winter-idle {
+        padding: 42px 0;
+        background: transparent;
+      }
+      .scr .winter-idle::before,
+      .scr .winter-idle::after {
+        display: none;
+      }
+      .scr .winter-idle .winter-title {
+        font-size: clamp(34px, 5.2vw, 72px);
+      }
+      .scr .qrbox {
+        color: #fff;
+        font-size: 17px;
+        font-weight: 700;
+      }
       .scr-main {
         flex: 1;
         min-width: 0;
@@ -357,7 +453,8 @@
         const next = i.n ? i.price + i.step : i.start;
         const bidLabel = i.n ? '다음 입찰가' : '시작가로 입찰';
         const btns = `<button class="b" onclick="bid={id:'${i.id}',amount:${next}};render()"><small>${bidLabel}</small>${W(next)}</button>`;
-        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c">${pic(i.img)}<h3><span class="tag">LIVE</span>${i.name}</h3>
+        const screenLabel = ROLE == 'screen' && i.status != 'live' ? '소장품' : 'LIVE';
+        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c">${pic(i.img)}<h3><span class="tag">${screenLabel}</span>${i.name}</h3>
     <div class="mu">${i.desc || ''} · ${i.donor || ''}</div>
     <div class="mu">${i.n ? '현재가' : '시작가'}</div><div class="pr">${W(i.price)}</div>
     <div class="${ROLE == 'screen' ? '' : 'mu'}">${i.by ? '최고 입찰자 <b>' + i.by + '</b>' : '첫 입찰을 기다리는 중'}</div>
@@ -442,13 +539,15 @@
       // ----- 프로젝터 화면: 진행자가 고른 단계를 보여주고, QR은 항상 표시 -----
       function screenMain() {
         const live = S.items.find((i) => i.id == S.liveId);
+        const viewed = S.items.find((i) => i.id == S.auctionViewId);
         if (S.phase == 'quiz') return S.screenQ || S.q ? Q(S.screenQ || S.q) : bigCard('퀴즈', '준비 중입니다');
         if (S.phase == 'auction') {
+          if (viewed) return liveCard(viewed);
           if (live) return liveCard(live);
           if (S.sold) return soldCard();
           return bigCard('소장품 경매', '다음 소장품을 준비하고 있어요');
         }
-        return `<div class="big c winter-idle"><div aria-hidden="true">🎄</div><h2 class="winter-title"><span>예방의학 · 의공학</span><span>의료인문학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
+        return `<div class="big c winter-idle"><div aria-hidden="true">🎄</div><div class="winter-year">2026 송년회</div><h2 class="winter-title"><span>예방의학 · 의공학</span><span>의료인문학교실 연합</span></h2></div>`;
       }
       function Sc() {
         return `<div class="scr-wrap"><div class="scr-main">${screenMain()}</div>
@@ -460,7 +559,9 @@
         const st = { wait: '대기', live: 'LIVE', sold: '낙찰', unsold: '유찰' };
         const phaseName = { idle: '대기', auction: '경매', quiz: '퀴즈' };
         const live = S.items.find((i) => i.id == S.liveId),
-          q = S.q;
+          q = S.q,
+          viewed = S.items.find((i) => i.id == S.auctionViewId) || live || S.items[0],
+          shownQ = S.screenQ || q;
         const items = S.items
           .map(
             (i) => `<div class="it"><b>${i.name}</b>
@@ -473,7 +574,11 @@
         const joined = S.people.filter((p) => p.taken);
         return `<p class="note">진행자 화면 · 프로젝터 단계: ${phaseName[S.phase]}</p>
 <div class="c"><h3>경매</h3><div class="mu">${live ? 'LIVE: ' + live.name + ' · ' + W(live.price) + ' · ' + (live.by || '입찰 없음') : '진행 중인 품목 없음'}</div>
-  <div class="row"><button class="b p bb" ${live ? 'disabled' : ''} onclick="cmd({t:'live'})">다음 품목 시작</button></div>
+  <div class="mu">보고 있는 품목: ${viewed ? viewed.name : '없음'}</div>
+  <div class="row"><button class="b" ${viewed && S.items.findIndex((i) => i.id == viewed.id) > 0 ? '' : 'disabled'} onclick="cmd({t:'aview',d:-1})">이전 항목 보기</button>
+  <button class="b" ${viewed && S.items.findIndex((i) => i.id == viewed.id) < S.items.length - 1 ? '' : 'disabled'} onclick="cmd({t:'aview',d:1})">다음 항목 보기</button></div>
+  <div class="row"><button class="b p bb" ${!viewed || live || viewed.status != 'wait' ? 'disabled' : ''} onclick="cmd({t:'live',id:'${viewed ? viewed.id : ''}'})">경매 시작</button>
+  <button class="b" ${!viewed || (live && live.id != viewed.id) ? 'disabled' : ''} onclick="if(confirm('이 품목의 입찰 기록만 지우고 다시 시작할까요?'))cmd({t:'arestart',id:'${viewed ? viewed.id : ''}'})">다시 시작</button></div>
   <div class="row"><button class="b ok bb" ${live ? '' : 'disabled'} onclick="cmd({t:'sell'})">낙찰 확정</button></div>
   <div class="row"><button class="b" ${S.sold && !live ? '' : 'disabled'} onclick="cmd({t:'undosell'})">낙찰 되돌리기</button>
   <button class="b" onclick="cmd({t:'retry'})">유찰 품목 다시 열기</button></div></div>
@@ -481,9 +586,12 @@
   <button class="b ${S.phase == 'quiz' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'quiz'})">퀴즈 화면</button>
   <button class="b ${S.phase == 'idle' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'idle'})">대기 화면</button></div>
   <p class="mu">품목이나 문제를 시작하면 프로젝터 단계가 자동으로 바뀝니다. QR은 모든 단계에서 표시됩니다.</p></div>
-<div class="c"><h3>퀴즈</h3><div class="mu">${q ? 'Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}</div>
-  <div class="row"><button class="b" ${q && q.no > 1 && !q.open ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
-  <button class="b p bb" onclick="cmd({t:'q'})">다음 문제</button><button class="b" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
+<div class="c"><h3>퀴즈</h3><div class="mu">${q ? '진행: Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'} · 보고 있는 문제: ${shownQ ? 'Q' + shownQ.no : '없음'}</div>
+  <div class="row"><button class="b" ${shownQ && shownQ.no > 1 ? '' : 'disabled'} onclick="cmd({t:'qview',d:-1})">이전 항목 보기</button>
+  <button class="b" ${shownQ && shownQ.no < shownQ.total ? '' : 'disabled'} onclick="cmd({t:'qview',d:1})">다음 항목 보기</button></div>
+  <div class="row"><button class="b p bb" ${q && (q.open || !shownQ || shownQ.no != q.no + 1) ? 'disabled' : ''} onclick="cmd({t:'qstart',index:${shownQ ? shownQ.no - 1 : 0}})">퀴즈 시작</button>
+  <button class="b" ${!shownQ ? 'disabled' : ''} onclick="if(confirm('이 문제의 응답과 순위만 지우고 다시 시작할까요?'))cmd({t:'qrestart',index:${shownQ ? shownQ.no - 1 : 0}})">다시 시작</button>
+  <button class="b" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
   ${mine.map((w) => `<div>${w.rank}등 ${w.who} <a href="#" onclick="cmd({t:'unwin',pid:'${w.pid}'});return false">취소</a></div>`).join('')}
 </div>
 <div class="c"><h3>소장품 (${S.items.length})</h3>${items}</div>
@@ -509,7 +617,7 @@
         document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
         const f = document.activeElement && document.activeElement.id;
         $('#v').innerHTML =
-          '<div class="hd">🎄 2026 연구실 송년회 ✨</div>' +
+          '<div class="hd">🎄 2026 예방의학 · 의공학 · 의료인문학 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
         for (const k in keep) {

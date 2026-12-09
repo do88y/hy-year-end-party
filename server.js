@@ -106,6 +106,7 @@ const fresh = () => ({
   qOpen: false,
   qStart: 0,
   screenQ: null,
+  auctionView: null,
   wins: {},
   tried: {},
   answers: {},
@@ -190,6 +191,7 @@ function closeItem(it) {
   it.status = it.bids.length ? 'sold' : 'unsold';
   if (S.live == it.id) S.live = null;
   S.lastSold = it.status == 'sold' ? it.id : null;
+  S.auctionView = it.id;
 }
 function startNext(id) {
   const it = id ? S.items.find((x) => x.id == id) : S.items.find((x) => x.status == 'wait');
@@ -197,6 +199,7 @@ function startNext(id) {
   it.status = 'live';
   S.live = it.id;
   S.lastSold = null;
+  S.auctionView = it.id;
   S.phase = 'auction';
   S.focus = 'auction';
 }
@@ -227,6 +230,7 @@ function view() {
     phase: S.phase,
     focus: S.focus,
     liveId: S.live,
+    auctionViewId: S.auctionView,
     groups: GROUPS,
     items: S.items.map((i) => ({
       id: i.id,
@@ -285,6 +289,26 @@ function cmd(c) {
     case 'live':
       startNext(c.id);
       break;
+    case 'aview': {
+      const current = S.items.findIndex((x) => x.id == (S.auctionView || S.live || S.lastSold));
+      const index = Math.min(S.items.length - 1, Math.max(0, (current < 0 ? 0 : current) + (c.d < 0 ? -1 : 1)));
+      if (S.items[index]) {
+        S.auctionView = S.items[index].id;
+        S.phase = 'auction';
+      }
+      break;
+    }
+    case 'arestart':
+      if (it && (!S.live || S.live == it.id)) {
+        if (S.live == it.id) S.live = null;
+        it.bids = [];
+        it.price = 0;
+        it.by = null;
+        it.status = 'wait';
+        S.lastSold = null;
+        startNext(it.id);
+      }
+      break;
     case 'sell': {
       const cur = S.items.find((x) => x.id == S.live);
       if (cur) closeItem(cur);
@@ -327,6 +351,44 @@ function cmd(c) {
         S.focus = 'quiz';
       }
       break;
+    case 'qview': {
+      const base = S.screenQ == null ? S.q : S.screenQ;
+      const index = Math.min(S.quiz.length - 1, Math.max(0, (base < 0 ? 0 : base) + (c.d < 0 ? -1 : 1)));
+      if (S.quiz[index]) {
+        S.screenQ = index;
+        S.phase = 'quiz';
+      }
+      break;
+    }
+    case 'qstart': {
+      const index = Number.isInteger(c.index) ? c.index : S.q + 1;
+      if (!S.qOpen && index == S.q + 1 && S.quiz[index]) {
+        S.q = index;
+        S.qOpen = true;
+        S.qStart = Date.now();
+        S.qReveal[S.q] = false;
+        S.screenQ = null;
+        S.phase = 'quiz';
+        S.focus = 'quiz';
+      }
+      break;
+    }
+    case 'qrestart': {
+      const index = Number.isInteger(c.index) ? c.index : S.q;
+      if (S.quiz[index]) {
+        S.q = index;
+        S.wins[index] = [];
+        S.tried[index] = [];
+        S.answers[index] = {};
+        S.qReveal[index] = false;
+        S.qOpen = true;
+        S.qStart = Date.now();
+        S.screenQ = null;
+        S.phase = 'quiz';
+        S.focus = 'quiz';
+      }
+      break;
+    }
     case 'qreveal':
       S.qOpen = false;
       if (S.q >= 0) {
