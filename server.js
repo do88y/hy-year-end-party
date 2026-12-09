@@ -105,8 +105,11 @@ const fresh = () => ({
   q: -1,
   qOpen: false,
   qStart: 0,
+  screenQ: null,
   wins: {},
   tried: {},
+  answers: {},
+  qReveal: {},
 });
 
 // ---------- 저장 (Postgres 또는 파일) ----------
@@ -163,6 +166,15 @@ const judge = (q, a) =>
     : String(a) == String(q.ans);
 const ansText = (q) => (q.choices.length ? q.choices[q.ans - 1] : q.ans.split('|')[0]);
 const token = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const html = (v) =>
+  String(v == null ? '' : v).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const safeImage = (v) => (/^[\w.-]+$/.test(String(v || '').trim()) ? String(v).trim() : '');
+const csvCell = (v) => {
+  const text = String(v == null ? '' : v);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+};
 
 // 현재 문제의 정답자 추가 (최대 3명, 3명이 차면 자동 마감). 순위를 반환, 불가하면 0
 function addWinner(pid, ms) {
@@ -191,7 +203,24 @@ function startNext(id) {
 
 // ---------- 화면에 보낼 상태 ----------
 function view() {
-  const q = S.quiz[S.q],
+  const quizView = (index, open) => {
+    const q = S.quiz[index];
+    if (!q) return null;
+    return {
+      no: index + 1,
+      total: S.quiz.length,
+      type: q.type,
+      text: html(q.text),
+      choices: q.choices.map(html),
+      img: safeImage(q.img),
+      open,
+      revealed: !!S.qReveal[index],
+      end: open && q.secs ? S.qStart + q.secs * 1000 : 0,
+      ans: !open && S.qReveal[index] ? html(ansText(q)) : null,
+    };
+  };
+  const q = quizView(S.q, S.qOpen),
+    screenQ = S.screenQ == null ? q : quizView(S.screenQ, false),
     sold = S.items.find((i) => i.id == S.lastSold);
   return {
     now: Date.now(),
@@ -201,33 +230,24 @@ function view() {
     groups: GROUPS,
     items: S.items.map((i) => ({
       id: i.id,
-      name: i.name,
-      desc: i.desc,
-      img: i.img,
-      donor: i.donor,
+      name: html(i.name),
+      desc: html(i.desc),
+      img: safeImage(i.img),
+      donor: html(i.donor),
       status: i.status,
       start: i.start,
       step: i.step,
       n: i.bids.length,
       price: i.bids.length ? i.price : i.start,
-      by: nm(i.by),
+      by: html(nm(i.by)),
     })),
-    sold: sold ? { name: sold.name, price: sold.price, by: nm(sold.by), donor: sold.donor } : null,
-    q: q
-      ? {
-          no: S.q + 1,
-          total: S.quiz.length,
-          type: q.type,
-          text: q.text,
-          choices: q.choices,
-          img: q.img,
-          open: S.qOpen,
-          end: S.qOpen && q.secs ? S.qStart + q.secs * 1000 : 0,
-          ans: S.qOpen ? null : ansText(q),
-        }
+    sold: sold
+      ? { id: sold.id, name: html(sold.name), price: sold.price, by: html(nm(sold.by)), donor: html(sold.donor) }
       : null,
+    q,
+    screenQ,
     wins: Object.entries(S.wins).flatMap(([k, a]) =>
-      a.map((w, r) => ({ q: +k + 1, rank: r + 1, pid: w.pid, who: nm(w.pid), ms: w.ms })),
+      a.map((w, r) => ({ q: +k + 1, rank: r + 1, pid: w.pid, who: html(nm(w.pid)), ms: w.ms })),
     ),
   };
 }
@@ -245,7 +265,14 @@ function push() {
     s.emit('state', {
       ...v,
       people: s.data.admin ? people : [], // 참가자 명단은 진행자에게만 보냄
-      me: p ? { id: p.id, label: `${p.name} (${p.group})`, answered } : null,
+      me: p
+        ? {
+            id: p.id,
+            label: html(`${p.name} (${p.group})`),
+            answered,
+            answer: answered ? html((S.answers[S.q] || {})[p.id]) : null,
+          }
+        : null,
     });
   }
   save();
@@ -274,7 +301,7 @@ function cmd(c) {
       break;
     }
     case 'undo':
-      if (it && it.bids.length) {
+      if (it && it.id == S.live && it.status == 'live' && it.bids.length) {
         it.bids.pop();
         const b = it.bids[it.bids.length - 1];
         it.price = b ? b.amount : 0;
@@ -294,21 +321,24 @@ function cmd(c) {
         S.q++;
         S.qOpen = true;
         S.qStart = Date.now();
+        S.qReveal[S.q] = false;
+        S.screenQ = null;
         S.phase = 'quiz';
         S.focus = 'quiz';
       }
       break;
-    case 'qclose':
+    case 'qreveal':
       S.qOpen = false;
-      break;
-    case 'qopen':
       if (S.q >= 0) {
-        S.qOpen = true;
-        S.qStart = Date.now();
+        S.qReveal[S.q] = true;
+        S.screenQ = null;
       }
       break;
-    case 'accept':
-      if (S.q >= 0 && person(c.pid)) addWinner(c.pid, null);
+    case 'qprev':
+      if (S.q > 0 && !S.qOpen) {
+        S.screenQ = S.q - 1;
+        S.phase = 'quiz';
+      }
       break;
     case 'unwin':
       if (S.wins[S.q]) S.wins[S.q] = S.wins[S.q].filter((w) => w.pid != c.pid);
@@ -379,7 +409,7 @@ io.on('connection', (s) => {
     amount = Math.floor(+amount);
     if (!p || !it || it.status != 'live') return s.emit('msg', '지금은 입찰할 수 없습니다');
     const min = it.bids.length ? it.price + it.step : it.start;
-    if (!(amount >= min))
+    if (amount !== min)
       return s.emit('msg', '현재가가 바뀌었어요. 최소 ' + min.toLocaleString() + '원');
     it.bids.push({ pid: p.id, amount, t: Date.now() });
     it.price = amount;
@@ -391,9 +421,12 @@ io.on('connection', (s) => {
     const p = P(),
       q = S.quiz[S.q];
     if (!p || !q || !S.qOpen) return;
+    text = String(text || '').trim().slice(0, 100);
     const tried = S.tried[S.q] || (S.tried[S.q] = []);
     if (tried.includes(p.id)) return s.emit('msg', '이미 답을 제출했어요');
     tried.push(p.id);
+    const answers = S.answers[S.q] || (S.answers[S.q] = {});
+    answers[p.id] = text;
     if (judge(q, text)) {
       const rank = addWinner(p.id, Date.now() - S.qStart);
       s.emit('msg', rank ? `정답! ${rank}등입니다 🎉` : '정답이지만 아쉽게 늦었어요');
@@ -464,7 +497,7 @@ app.get('/export/results.csv', (q, r) => {
   rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등']);
   Object.entries(cnt).forEach(([k, v]) => rows.push([k, ...v]));
   const body = rows
-    .map((x) => x.map((v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))
+    .map((x) => x.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(','))
     .join('\n');
   r.type('text/csv; charset=utf-8').send('\uFEFF' + body);
 });
