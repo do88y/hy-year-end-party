@@ -168,8 +168,9 @@ const judge = (q, a) =>
 const ansText = (q) => (q.choices.length ? q.choices[q.ans - 1] : q.ans.split('|')[0]);
 const token = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const html = (v) =>
-  String(v == null ? '' : v).replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  String(v == null ? '' : v).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const safeImage = (v) => (/^[\w.-]+$/.test(String(v || '').trim()) ? String(v).trim() : '');
 const csvCell = (v) => {
@@ -217,6 +218,7 @@ function view() {
       choices: q.choices.map(html),
       img: safeImage(q.img),
       open,
+      started: index <= S.q,
       revealed: !!S.qReveal[index],
       end: open && q.secs ? S.qStart + q.secs * 1000 : 0,
       ans: !open && S.qReveal[index] ? html(ansText(q)) : null,
@@ -246,7 +248,13 @@ function view() {
       by: html(nm(i.by)),
     })),
     sold: sold
-      ? { id: sold.id, name: html(sold.name), price: sold.price, by: html(nm(sold.by)), donor: html(sold.donor) }
+      ? {
+          id: sold.id,
+          name: html(sold.name),
+          price: sold.price,
+          by: html(nm(sold.by)),
+          donor: html(sold.donor),
+        }
       : null,
     q,
     screenQ,
@@ -291,7 +299,10 @@ function cmd(c) {
       break;
     case 'aview': {
       const current = S.items.findIndex((x) => x.id == (S.auctionView || S.live || S.lastSold));
-      const index = Math.min(S.items.length - 1, Math.max(0, (current < 0 ? 0 : current) + (c.d < 0 ? -1 : 1)));
+      const index = Math.min(
+        S.items.length - 1,
+        Math.max(0, (current < 0 ? 0 : current) + (c.d < 0 ? -1 : 1)),
+      );
       if (S.items[index]) {
         S.auctionView = S.items[index].id;
         S.phase = 'auction';
@@ -351,15 +362,9 @@ function cmd(c) {
         S.focus = 'quiz';
       }
       break;
-    case 'qview': {
-      const base = S.screenQ == null ? S.q : S.screenQ;
-      const index = Math.min(S.quiz.length - 1, Math.max(0, (base < 0 ? 0 : base) + (c.d < 0 ? -1 : 1)));
-      if (S.quiz[index]) {
-        S.screenQ = index;
-        S.phase = 'quiz';
-      }
+    case 'qcur': // 프로젝터를 현재 진행 문제로 되돌림
+      S.screenQ = null;
       break;
-    }
     case 'qstart': {
       const index = Number.isInteger(c.index) ? c.index : S.q + 1;
       if (!S.qOpen && index == S.q + 1 && S.quiz[index]) {
@@ -483,7 +488,9 @@ io.on('connection', (s) => {
     const p = P(),
       q = S.quiz[S.q];
     if (!p || !q || !S.qOpen) return;
-    text = String(text || '').trim().slice(0, 100);
+    text = String(text || '')
+      .trim()
+      .slice(0, 100);
     const tried = S.tried[S.q] || (S.tried[S.q] = []);
     if (tried.includes(p.id)) return s.emit('msg', '이미 답을 제출했어요');
     tried.push(p.id);
