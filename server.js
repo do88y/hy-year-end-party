@@ -401,12 +401,14 @@ function cmd(c) {
         S.screenQ = null;
       }
       break;
-    case 'qprev':
-      if (S.q > 0 && !S.qOpen) {
-        S.screenQ = S.q - 1;
+    case 'qprev': {
+      const base = S.screenQ == null ? S.q : S.screenQ; // 지금 프로젝터에 보이는 문제
+      if (base > 0 && !S.qOpen) {
+        S.screenQ = base - 1;
         S.phase = 'quiz';
       }
       break;
+    }
     case 'unwin':
       if (S.wins[S.q]) S.wins[S.q] = S.wins[S.q].filter((w) => w.pid != c.pid);
       break;
@@ -496,10 +498,7 @@ io.on('connection', (s) => {
     tried.push(p.id);
     const answers = S.answers[S.q] || (S.answers[S.q] = {});
     answers[p.id] = text;
-    if (judge(q, text)) {
-      const rank = addWinner(p.id, Date.now() - S.qStart);
-      s.emit('msg', rank ? `정답! ${rank}등입니다 🎉` : '정답이지만 아쉽게 늦었어요');
-    } else s.emit('msg', '오답이에요');
+    if (judge(q, text)) addWinner(p.id, Date.now() - S.qStart);
     push();
   });
   s.on('admin', ({ key } = {}) => {

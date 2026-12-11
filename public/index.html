@@ -485,6 +485,34 @@
           align-self: center;
         }
       }
+      /* 프로젝터 퀴즈 화면: 보기 간격, 남은 시간, 정답과 순위 크게 */
+      .scr .big > .quiz-choices {
+        display: grid;
+        gap: 22px;
+        margin: 34px 0 42px;
+      }
+      .scr .big > .quiz-time {
+        margin-top: 12px;
+        color: #ffe188;
+        font-size: clamp(32px, 4.4vw, 62px);
+        font-weight: 800;
+      }
+      .scr .big > .quiz-ans {
+        margin: 30px 0 12px;
+        color: #ffe188;
+        font-size: clamp(52px, 7.4vw, 108px);
+        font-weight: 900;
+        line-height: 1.15;
+      }
+      .scr .big > .quiz-wins {
+        margin-top: 24px;
+        font-size: clamp(42px, 6vw, 88px);
+        font-weight: 800;
+        line-height: 1.5;
+      }
+      .scr .big > .quiz-wins > div:first-child {
+        color: #ffe188;
+      }
     </style>
   </head>
   <body>
@@ -568,11 +596,13 @@
       const bigCard = (t, s) => `<div class="big c"><h2>${t}</h2><div class="mu">${s}</div></div>`;
 
       // ----- 퀴즈 -----
-      function winBox(no, revealed) {
-        if (!revealed) return `<p class="mu">정답자를 집계 중입니다</p>`;
+      function winBox(no, revealed, big) {
+        if (!revealed) return '';
         const w = S.wins.filter((x) => x.q == no);
         const line = (x) =>
           `${x.rank}등 ${x.who}${x.ms != null ? ' (' + (x.ms / 1000).toFixed(2) + '초)' : ''}`;
+        if (big)
+          return `<div class="quiz-wins">${w.map((x) => `<div>${line(x)}</div>`).join('') || '<span class="mu">아직 정답자가 없어요</span>'}</div>`;
         return `<p>${w.map(line).join('<br>') || '<span class="mu">아직 정답자가 없어요</span>'}</p>`;
       }
       function sendA() {
@@ -599,6 +629,18 @@
             input = `<div class="row"><input id="ans" placeholder="정답 입력" onkeydown="if(event.key=='Enter')sendA()"><button class="b p" onclick="sendA()">제출</button></div>`;
         } else if (ROLE == 'screen' && q.choices.length)
           input = q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('');
+        if (ROLE == 'screen') {
+          const choices =
+            !q.revealed && q.choices.length
+              ? `<div class="quiz-choices">${q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('')}</div>`
+              : '';
+          const time =
+            q.open && q.end
+              ? `<div class="quiz-time">남은 시간 <span data-end="${q.end}"></span></div>`
+              : '';
+          const ans = q.revealed && q.ans ? `<div class="quiz-ans">정답: ${q.ans}</div>` : '';
+          return `<div class="big c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed, true) : ''}</div>`;
+        }
         return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${input}
     <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
       }
@@ -692,7 +734,7 @@
 <div class="c"><h3>퀴즈</h3><div class="mu">${q ? '진행: Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}${S.screenQ && q && S.screenQ.no != q.no ? ' · 프로젝터에 Q' + S.screenQ.no + ' 표시 중' : ''}</div>
   <div class="row"><button class="b p bb" ${canStartQ ? '' : 'disabled'} onclick="cmd({t:'qstart'})">퀴즈 시작</button></div>
   <div class="row"><button class="b ok bb" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
-  <div class="row"><button class="b" ${q && q.no > 1 && !q.open ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
+  <div class="row"><button class="b" ${q && !q.open && (S.screenQ || q).no > 1 ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
   ${S.screenQ && q && S.screenQ.no != q.no ? `<button class="b" onclick="cmd({t:'qcur'})">현재 문제로</button>` : ''}
   <button class="b" ${q ? '' : 'disabled'} onclick="if(confirm('현재 문제의 응답과 순위만 지우고 다시 시작할까요?'))cmd({t:'qrestart'})">다시 시작</button></div>
   ${mine.map((w) => `<div>${w.rank}등 ${w.who} <a href="#" onclick="cmd({t:'unwin',pid:'${w.pid}'});return false">취소</a></div>`).join('')}
@@ -720,7 +762,7 @@
         document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
         const f = document.activeElement && document.activeElement.id;
         $('#v').innerHTML =
-          '<div class="hd">🎄 예방의학 · 의공학 · 의료인문학 연합 송년회 ✨</div>' +
+          '<div class="hd">🎄 예방의학 · 의공학 · 의료인문학교실 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
         for (const k in keep) {
