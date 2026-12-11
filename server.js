@@ -8,7 +8,7 @@ const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
 const KEY = process.env.ADMIN_KEY || 'admin1234';
-const GROUPS = (process.env.GROUPS || '예방의학교실,의공학교실,의료인문학')
+const GROUPS = (process.env.GROUPS || '예방의학교실,의공학교실,의료인문학교실')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
