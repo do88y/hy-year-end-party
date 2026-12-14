@@ -530,6 +530,7 @@
         sk = 0,
         tab = 'a',
         focus = null,
+        focusSeq = null,
         grp = '',
         bid = null,
         bidPending = false,
@@ -547,7 +548,8 @@
         celebrateSold = ROLE == 'screen' && !!s.sold && s.sold.id != lastSoldId;
         lastSoldId = s.sold ? s.sold.id : null;
         // 경매 품목이 시작되거나 퀴즈 문제가 시작되면 참가자 폰이 해당 탭으로 자동 이동 (진행자의 화면 단계 버튼은 프로젝터만 바꿈)
-        if (s.focus !== focus) {
+        if (focusSeq === null || s.focusSeq !== focusSeq) {
+          focusSeq = s.focusSeq;
           focus = s.focus;
           tab = focus == 'quiz' ? 'q' : 'a';
         }

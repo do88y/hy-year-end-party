@@ -102,6 +102,7 @@ const fresh = () => ({
   lastSold: null,
   phase: 'idle',
   focus: 'auction',
+  focusSeq: 0,
   q: -1,
   qOpen: false,
   qStart: 0,
@@ -185,7 +186,6 @@ function addWinner(pid, ms) {
   list.push({ pid, ms });
   const t = S.tried[S.q] || (S.tried[S.q] = []);
   if (!t.includes(pid)) t.push(pid);
-  if (list.length >= MAX_WINNERS) S.qOpen = false;
   return list.length;
 }
 function closeItem(it) {
@@ -193,6 +193,11 @@ function closeItem(it) {
   if (S.live == it.id) S.live = null;
   S.lastSold = it.status == 'sold' ? it.id : null;
   S.auctionView = it.id;
+}
+// 참가자 폰이 자동으로 따라갈 탭을 지정하고, 같은 탭이어도 이동 신호가 가도록 번호를 올린다
+function setFocus(f) {
+  S.focus = f;
+  S.focusSeq = (S.focusSeq || 0) + 1;
 }
 function startNext(id) {
   const it = id ? S.items.find((x) => x.id == id) : S.items.find((x) => x.status == 'wait');
@@ -202,7 +207,7 @@ function startNext(id) {
   S.lastSold = null;
   S.auctionView = it.id;
   S.phase = 'auction';
-  S.focus = 'auction';
+  setFocus('auction');
 }
 
 // ---------- 화면에 보낼 상태 ----------
@@ -231,6 +236,7 @@ function view() {
     now: Date.now(),
     phase: S.phase,
     focus: S.focus,
+    focusSeq: S.focusSeq || 0,
     liveId: S.live,
     auctionViewId: S.auctionView,
     groups: GROUPS,
@@ -359,7 +365,7 @@ function cmd(c) {
         S.qReveal[S.q] = false;
         S.screenQ = null;
         S.phase = 'quiz';
-        S.focus = 'quiz';
+        setFocus('quiz');
       }
       break;
     case 'qcur': // 프로젝터를 현재 진행 문제로 되돌림
@@ -374,7 +380,7 @@ function cmd(c) {
         S.qReveal[S.q] = false;
         S.screenQ = null;
         S.phase = 'quiz';
-        S.focus = 'quiz';
+        setFocus('quiz');
       }
       break;
     }
@@ -390,7 +396,7 @@ function cmd(c) {
         S.qStart = Date.now();
         S.screenQ = null;
         S.phase = 'quiz';
-        S.focus = 'quiz';
+        setFocus('quiz');
       }
       break;
     }
