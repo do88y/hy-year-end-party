@@ -694,7 +694,7 @@
           if (S.sold) return soldCard();
           return bigCard('소장품 경매', '다음 소장품을 준비하고 있어요');
         }
-        return `<div class="big c winter-idle"><h2 class="winter-title"><span>예방의학 · 의공학</span><span>의료인문학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
+        return `<div class="big c winter-idle"><h2 class="winter-title"><span>예방의학 · 의공학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
       }
       function Sc() {
         return `<div class="scr-wrap"><div class="scr-santa" aria-hidden="true">🎅</div><div class="scr-main">${screenMain()}</div>
@@ -764,7 +764,7 @@
         document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
         const f = document.activeElement && document.activeElement.id;
         $('#v').innerHTML =
-          '<div class="hd">🎄 예방의학 · 의공학 · 의료인문학교실 연합 송년회 ✨</div>' +
+          '<div class="hd">🎄 예방의학 · 의공학교실 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
         for (const k in keep) {
