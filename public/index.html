@@ -513,6 +513,60 @@
       .scr .big > .quiz-wins > div:first-child {
         color: #ffe188;
       }
+      /* 대기화면: 제목을 헤더와 QR 사이 빈 공간의 중앙에 크게 배치 */
+      .scr-wrap.is-idle .scr-main {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .scr .winter-idle {
+        padding: 0;
+      }
+      .scr .winter-idle .winter-title {
+        font-size: clamp(44px, 6.6vw, 108px);
+        text-wrap: balance;
+      }
+      .scr .winter-idle .winter-year {
+        margin-top: 30px;
+        font-size: clamp(44px, 6.4vw, 104px);
+      }
+      /* 대기화면 눈 내리는 효과 (CSS 애니메이션, 대기 단계에서만 표시) */
+      #snow {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        display: none;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      body.show-snow #snow {
+        display: block;
+      }
+      #snow i {
+        position: absolute;
+        top: -4vh;
+        left: var(--x);
+        width: var(--s);
+        height: var(--s);
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
+        animation: snowfall var(--d) linear var(--dl) infinite;
+        will-change: transform;
+      }
+      @keyframes snowfall {
+        from {
+          transform: translate3d(0, 0, 0);
+        }
+        to {
+          transform: translate3d(var(--dx), 108vh, 0);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #snow {
+          display: none !important;
+        }
+      }
     </style>
   </head>
   <body>
@@ -525,6 +579,18 @@
       const ROLE = location.pathname.slice(1) || 'p';
       const KEYQ = new URLSearchParams(location.search).get('key') || '';
       if (ROLE == 'screen') document.body.classList.add('scr');
+      if (ROLE == 'screen') {
+        // 대기화면 눈 내리는 효과: 렌더링과 별개의 고정 레이어라 화면 갱신에도 끊기지 않는다
+        const snow = document.createElement('div');
+        snow.id = 'snow';
+        snow.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 46; i++) {
+          const f = document.createElement('i');
+          f.style.cssText = `--x:${Math.random() * 100}vw;--s:${3 + Math.random() * 7}px;--d:${9 + Math.random() * 10}s;--dl:-${Math.random() * 18}s;--dx:${Math.random() * 16 - 8}vw;opacity:${0.5 + Math.random() * 0.45}`;
+          snow.appendChild(f);
+        }
+        document.body.appendChild(snow);
+      }
       const sock = io();
       let S = null,
         sk = 0,
@@ -697,7 +763,7 @@
         return `<div class="big c winter-idle"><h2 class="winter-title"><span>예방의학 · 의공학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
       }
       function Sc() {
-        return `<div class="scr-wrap"><div class="scr-santa" aria-hidden="true">🎅</div><div class="scr-main">${screenMain()}</div>
+        return `<div class="scr-wrap ${S.phase == 'quiz' || S.phase == 'auction' ? '' : 'is-idle'}"><div class="scr-santa" aria-hidden="true">🎅</div><div class="scr-main">${screenMain()}</div>
     <aside class="qrbox"><div class="mu">QR로 접속하세요</div><img src="/qr.svg" alt="접속 QR"></aside></div>`;
       }
 
@@ -764,7 +830,7 @@
         document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
         const f = document.activeElement && document.activeElement.id;
         $('#v').innerHTML =
-          '<div class="hd">🎄 예방의학 · 의공학교실 연합 송년회 ✨</div>' +
+          '<div class="hd">🎄 2026 예방의학 · 의공학교실 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
         for (const k in keep) {
@@ -775,6 +841,10 @@
           const e = document.getElementById(f);
           if (e && e.focus) e.focus();
         }
+        document.body.classList.toggle(
+          'show-snow',
+          ROLE == 'screen' && S.phase != 'quiz' && S.phase != 'auction',
+        );
       }
     </script>
   </body>
