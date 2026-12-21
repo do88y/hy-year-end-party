@@ -576,6 +576,25 @@
           display: none !important;
         }
       }
+      .ref {
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid var(--ln);
+        white-space: pre-wrap;
+        text-align: left;
+        color: var(--mu);
+        font-size: 13px;
+      }
+      .scr .big > .quiz-ref {
+        white-space: pre-wrap;
+        text-align: left;
+        max-width: 1000px;
+        margin: 28px auto 0;
+        line-height: 1.6;
+      }
+      .scr .quiz-refview h3 {
+        font-size: clamp(30px, 4vw, 56px);
+      }
     </style>
   </head>
   <body>
@@ -680,6 +699,11 @@
           `${x.rank}등 ${x.who}${x.ms != null ? ' (' + (x.ms / 1000).toFixed(2) + '초)' : ''}`;
         return `<div class="quiz-wins">${w.map((x) => `<div>${line(x)}</div>`).join('') || '<span class="mu">아직 정답자가 없어요</span>'}</div>`;
       }
+      function refView(q) {
+        const n = q.ref.length,
+          size = n <= 150 ? 'clamp(28px,3.2vw,44px)' : n <= 400 ? 'clamp(22px,2.4vw,32px)' : 'clamp(17px,1.8vw,24px)';
+        return `<div class="big c quiz-refview"><h3>Q${q.no} 정답: ${q.ans}</h3><div class="quiz-ref" style="font-size:${size}"><b>참고문헌</b>\n${q.ref}</div></div>`;
+      }
       function sendA() {
         const v = $('#ans').value.trim();
         if (v) {
@@ -705,6 +729,7 @@
         } else if (ROLE == 'screen' && q.choices.length)
           input = q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('');
         if (ROLE == 'screen') {
+          if (S.refOn && q.revealed && q.ref) return refView(q);
           const choices =
             !q.revealed && q.choices.length
               ? `<div class="quiz-choices">${q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('')}</div>`
@@ -717,7 +742,7 @@
           return `<div class="big c ${q.revealed ? 'quiz-done' : ''}"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
         }
         return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${input}
-    <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p></div>`;
+    <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.revealed && q.ref ? `<div class="ref"><b>참고문헌</b>\n${q.ref}</div>` : ''}</div>`;
       }
 
       // ----- 참가자 화면 -----
@@ -737,20 +762,8 @@
       <div class="row"><input id="nm" placeholder="이름 입력" maxlength="20" onkeydown="if(event.key=='Enter')join()"></div>
       <div class="row"><button class="b p bb" onclick="join()">입장</button></div>`;
         }
-        const head = `<p class="note">${S.me.label}님 접속 중</p><div class="row">
-    <button class="b ${tab == 'a' ? 'p' : ''}" onclick="tab='a';render()">경매</button>
-    <button class="b ${tab == 'q' ? 'p' : ''}" onclick="tab='q';render()">퀴즈</button></div>`;
-        if (tab == 'q') return head + Q(S.q); // 참가자는 항상 현재 문제 (프로젝터용 screenQ와 무관)
-        const live = S.items.find((i) => i.id == S.liveId);
-        const shownItem = S.items.find((i) => i.id == S.auctionViewId) || live;
-        return (
-          head +
-          (shownItem
-            ? liveCard(shownItem)
-            : S.sold
-              ? soldCard()
-              : idleCard('다음 소장품을 기다리는 중이에요'))
-        );
+        const head = `<p class="note">${S.me.label}님 접속 중</p>`;
+        return head + Q(S.q); // 참가자 폰에는 퀴즈만 표시 (경매 탭 없음)
       }
 
       // ----- 프로젝터 화면: 진행자가 고른 단계를 보여주고, QR은 항상 표시 -----
@@ -814,6 +827,7 @@
 <div class="c"><h3>퀴즈</h3><div class="mu">${q ? '진행: Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}${S.screenQ && q && S.screenQ.no != q.no ? ' · 프로젝터에 Q' + S.screenQ.no + ' 표시 중' : ''}</div>
   <div class="row"><button class="b p bb" ${canStartQ ? '' : 'disabled'} onclick="cmd({t:'qstart'})">퀴즈 시작</button></div>
   <div class="row"><button class="b ok bb" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
+  <div class="row"><button class="b" ${(S.screenQ || q || {}).ref ? '' : 'disabled'} onclick="cmd({t:'ref',on:${!S.refOn}})">${S.refOn ? '순위 화면으로' : '참고문헌 보기'}</button></div>
   <div class="row"><button class="b" ${q && !q.open && (S.screenQ || q).no > 1 ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
   ${S.screenQ && q && S.screenQ.no != q.no ? `<button class="b" onclick="cmd({t:'qcur'})">현재 문제로</button>` : ''}
   <button class="b" ${q ? '' : 'disabled'} onclick="if(confirm('현재 문제의 응답과 순위만 지우고 다시 시작할까요?'))cmd({t:'qrestart'})">다시 시작</button></div>

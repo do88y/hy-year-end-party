@@ -28,7 +28,15 @@ function csv(f) {
   const p = findFile(f);
   if (!p) return [];
   console.log('데이터 읽는 중:', p);
-  const t = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+  // UTF-8을 먼저 시도하고, 엑셀 기본 'CSV'(CP949)로 저장된 파일이면 한글 인코딩으로 읽는다
+  const buf = fs.readFileSync(p);
+  let t;
+  try {
+    t = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    t = new TextDecoder('euc-kr').decode(buf);
+  }
+  t = t.replace(/^\uFEFF/, '').replace(/^\\xEF\\xBB\\xBF/, '');
   const rows = [];
   let r = [],
     c = '',
@@ -85,6 +93,7 @@ function init() {
       ans: x['정답번호'],
       secs: +x['제한시간(초)'] || 0,
       img: x['이미지파일명'],
+      ref: x['참고문헌'] || '',
       choices:
         t == 'OX'
           ? ['O', 'X']
@@ -111,6 +120,7 @@ const fresh = () => ({
   tried: {},
   answers: {},
   qReveal: {},
+  refOn: false,
 });
 
 // ---------- 저장 (Postgres 또는 파일) ----------
@@ -230,6 +240,7 @@ function view() {
       revealed: !!S.qReveal[index],
       end: open && q.secs ? S.qStart + q.secs * 1000 : 0,
       ans: !open && S.qReveal[index] ? html(ansText(q)) : null,
+      ref: !open && S.qReveal[index] ? html(q.ref) : '', // 정답 공개 후에만 전송
     };
   };
   const q = quizView(S.q, S.qOpen),
@@ -240,6 +251,7 @@ function view() {
     phase: S.phase,
     focus: S.focus,
     focusSeq: S.focusSeq || 0,
+    refOn: !!S.refOn,
     liveId: S.live,
     auctionViewId: S.auctionView,
     groups: GROUPS,
@@ -301,6 +313,7 @@ function push() {
 
 // ---------- 진행자 명령 ----------
 function cmd(c) {
+  if (c.t != 'ref') S.refOn = false; // 다른 조작을 하면 프로젝터는 참고문헌 화면에서 나옴
   const it = c.id && S.items.find((x) => x.id == c.id);
   switch (c.t) {
     case 'live':
@@ -418,6 +431,9 @@ function cmd(c) {
       }
       break;
     }
+    case 'ref': // 프로젝터에 참고문헌 화면 켜기/끄기
+      S.refOn = !!c.on;
+      break;
     case 'unwin':
       if (S.wins[S.q]) S.wins[S.q] = S.wins[S.q].filter((w) => w.pid != c.pid);
       break;
