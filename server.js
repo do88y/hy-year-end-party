@@ -12,7 +12,6 @@ const GROUPS = (process.env.GROUPS || '예방의학교실,의공학교실')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const MAX_WINNERS = 3;
 const DATA = path.join(__dirname, 'data');
 const SAVE = path.join(DATA, 'state.json');
 // 데이터 파일(CSV)을 찾는 순서: DATA_DIR → /etc/secrets(Render Secret Files) → data/ → data/sample/
@@ -91,7 +90,7 @@ function init() {
           ? ['O', 'X']
           : t == '단답형'
             ? []
-            : [1, 2, 3, 4].map((k) => x['보기' + k]).filter(Boolean),
+            : [1, 2, 3, 4, 5].map((k) => x['보기' + k]).filter(Boolean),
     };
   });
   return { people: [], items, quiz, ...fresh() };
@@ -173,16 +172,20 @@ const html = (v) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
-const safeImage = (v) => (/^[\w.-]+$/.test(String(v || '').trim()) ? String(v).trim() : '');
+// 한글, 띄어쓰기, 괄호가 있는 파일명도 허용 (경로 문자는 불가)
+const safeImage = (v) => {
+  const f = String(v || '').trim();
+  return /^[\p{L}\p{M}\p{N}_. ()-]+$/u.test(f) ? f : '';
+};
 const csvCell = (v) => {
   const text = String(v == null ? '' : v);
   return /^[=+\-@]/.test(text) ? "'" + text : text;
 };
 
-// 현재 문제의 정답자 추가 (최대 3명, 3명이 차면 자동 마감). 순위를 반환, 불가하면 0
+// 현재 문제의 정답자 추가 (모든 정답자를 맞힌 순서대로 기록). 순위를 반환, 불가하면 0
 function addWinner(pid, ms) {
   const list = S.wins[S.q] || (S.wins[S.q] = []);
-  if (list.length >= MAX_WINNERS || list.some((w) => w.pid == pid)) return 0;
+  if (list.some((w) => w.pid == pid)) return 0;
   list.push({ pid, ms });
   const t = S.tried[S.q] || (S.tried[S.q] = []);
   if (!t.includes(pid)) t.push(pid);
@@ -564,11 +567,11 @@ app.get('/export/results.csv', (q, r) => {
     a.forEach((w, i) => {
       rows.push(['Q' + (+k + 1), i + 1, nm(w.pid), w.ms == null ? '(진행자 인정)' : w.ms]);
       const n = nm(w.pid);
-      cnt[n] = cnt[n] || [0, 0, 0];
-      cnt[n][i]++;
+      cnt[n] = cnt[n] || [0, 0, 0, 0];
+      cnt[n][Math.min(i, 3)]++;
     }),
   );
-  rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등']);
+  rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등', '4등 이하']);
   Object.entries(cnt).forEach(([k, v]) => rows.push([k, ...v]));
   const body = rows
     .map((x) => x.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(','))
