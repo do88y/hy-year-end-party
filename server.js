@@ -523,8 +523,12 @@ io.on('connection', (s) => {
     tried.push(p.id);
     const answers = S.answers[S.q] || (S.answers[S.q] = {});
     answers[p.id] = text;
-    // 1등(첫 정답자)이 나오면 즉시 마감. 정답과 순위는 진행자가 '정답자 공개'를 누를 때까지 비공개
-    if (judge(q, text) && addWinner(p.id, Date.now() - S.qStart) == 1) S.qOpen = false;
+    // 1등(첫 정답자)이 나오면 즉시 마감하고 정답자까지 공개
+    if (judge(q, text) && addWinner(p.id, Date.now() - S.qStart) == 1) {
+      S.qOpen = false;
+      S.qReveal[S.q] = true; // 마감과 동시에 정답·순위 공개 (진행자 버튼 불필요)
+      S.screenQ = null;
+    }
     push();
   });
   s.on('admin', ({ key } = {}) => {

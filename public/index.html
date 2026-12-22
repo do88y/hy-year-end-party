@@ -531,6 +531,19 @@
         text-indent: -1.5em;
         line-height: 1.45;
       }
+      /* 대기 화면 QR은 크게 */
+      .scr-wrap.is-idle .qrbox {
+        width: clamp(260px, 22vw, 420px);
+        font-size: clamp(17px, 1.5vw, 26px);
+      }
+      /* 퀴즈 카운트다운은 화면 맨 아래에 고정 */
+      .scr .quiz-screen > .quiz-time {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 3vh;
+        margin: 0;
+      }
       .scr .big > .quiz-time {
         margin-top: 12px;
         color: #ffe188;
@@ -539,7 +552,7 @@
       }
       .scr .big > .quiz-ans {
         margin: 30px 0 12px;
-        color: #ffe188;
+        color: #9be7ff; /* 정답: 하늘색 (정답자는 금색) */
         font-size: clamp(48px, 7.4vw, 96px);
         font-weight: 900;
         line-height: 1.15;
@@ -810,7 +823,7 @@
         return head + Q(S.q); // 참가자 폰에는 퀴즈만 표시 (경매 탭 없음)
       }
 
-      // ----- 프로젝터 화면: 진행자가 고른 단계를 보여주고, QR은 항상 표시 -----
+      // ----- 프로젝터 화면: 진행자가 고른 단계를 보여주고, QR은 대기 화면에서만 표시 -----
       function screenMain() {
         const live = S.items.find((i) => i.id == S.liveId);
         const viewed = S.items.find((i) => i.id == S.auctionViewId);
@@ -827,8 +840,11 @@
         return `<div class="big c winter-idle"><h2 class="winter-title"><span>예방의학 · 의공학교실 연합</span></h2><div class="winter-year">2026 송년회</div></div>`;
       }
       function Sc() {
-        return `<div class="scr-wrap ${S.phase == 'quiz' || S.phase == 'auction' ? '' : 'is-idle'}"><div class="scr-santa" aria-hidden="true">🎅</div><div class="scr-main">${screenMain()}</div>
-    <aside class="qrbox"><div class="mu">QR로 접속하세요</div><img src="/qr.svg" alt="접속 QR"></aside></div>`;
+        const idle = S.phase != 'quiz' && S.phase != 'auction'; // QR은 대기 화면에서만 표시
+        const qr = idle
+          ? `<aside class="qrbox"><div class="mu">QR로 접속하세요</div><img src="/qr.svg" alt="접속 QR"></aside>`
+          : '';
+        return `<div class="scr-wrap ${idle ? 'is-idle' : ''}"><div class="scr-santa" aria-hidden="true">🎅</div><div class="scr-main">${screenMain()}</div>${qr}</div>`;
       }
 
       // ----- 진행자 화면 -----
@@ -867,7 +883,7 @@
 <div class="c"><h3>프로젝터 화면 단계</h3><div class="row"><button class="b ${S.phase == 'auction' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'auction'})">경매 화면</button>
   <button class="b ${S.phase == 'quiz' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'quiz'})">퀴즈 화면</button>
   <button class="b ${S.phase == 'idle' ? 'p' : ''}" onclick="cmd({t:'phase',phase:'idle'})">대기 화면</button></div>
-  <p class="mu">품목이나 문제를 시작하면 프로젝터 단계가 자동으로 바뀝니다. QR은 모든 단계에서 표시됩니다.</p></div>
+  <p class="mu">품목이나 문제를 시작하면 프로젝터 단계가 자동으로 바뀝니다. QR은 대기 화면에서만 표시됩니다.</p></div>
 <div class="c"><h3>퀴즈</h3><div class="mu">${q ? '진행: Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}${S.screenQ && q && S.screenQ.no != q.no ? ' · 프로젝터에 Q' + S.screenQ.no + ' 표시 중' : ''}</div>
   <div class="row"><button class="b p bb" ${canStartQ ? '' : 'disabled'} onclick="cmd({t:'qstart'})">퀴즈 시작</button></div>
   <div class="row"><button class="b ok bb" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
