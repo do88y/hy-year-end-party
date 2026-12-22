@@ -498,19 +498,33 @@
         word-break: keep-all;
         overflow-wrap: break-word;
       }
+      /* 2열 격자: 1열 = 문제 번호, 2열 = 문제 본문과 보기 → 모든 줄의 시작선이 번호 뒤로 정렬됨 */
+      .scr .quiz-screen {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+      }
+      .scr .quiz-screen > * {
+        grid-column: 1 / -1; /* 시간, 정답, 순위, 사진은 전체 폭 */
+      }
       .scr .quiz-screen > h3 {
-        display: flex; /* 문제 번호와 본문을 나눠서 둘째 줄부터 번호 뒤에 맞춤 */
-        align-items: baseline;
-        gap: 0.35em;
+        display: contents; /* 번호와 본문을 격자 칸에 바로 배치 */
         line-height: 1.35;
       }
       .scr .quiz-screen > h3 .qno {
-        flex: none;
+        grid-column: 1;
+        align-self: baseline;
+        padding-right: 0.35em;
         white-space: nowrap;
       }
       .scr .quiz-screen > h3 .qtxt {
-        flex: 1;
-        min-width: 0;
+        grid-column: 2;
+        align-self: baseline;
+      }
+      .scr .quiz-screen > .quiz-choices {
+        grid-column: 2; /* 보기도 문제 본문과 같은 시작선 */
+      }
+      .scr .quiz-screen > img {
+        justify-self: center;
       }
       .scr .quiz-screen > .quiz-choices > div {
         padding-left: 1.5em; /* 보기가 두 줄이 되면 번호 뒤에 맞춰 정렬 */
