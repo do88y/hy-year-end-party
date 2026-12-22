@@ -469,14 +469,17 @@ io.on('connection', (s) => {
     if (p) s.data.pid = p.id;
     push();
   });
-  // 입장: 소속 선택 + 이름 입력
-  s.on('join', ({ group, name, token: t } = {}) => {
+  // 입장: 소속 선택 + 이름 + 휴대번호 입력
+  s.on('join', ({ group, name, phone, token: t } = {}) => {
     name = String(name || '')
       .replace(/[<>&"'`\\]/g, '')
       .trim()
       .slice(0, 20);
     if (!GROUPS.includes(group)) return s.emit('msg', '소속을 선택해주세요');
     if (!name) return s.emit('msg', '이름을 입력해주세요');
+    const d = String(phone || '').replace(/\D/g, '');
+    if (!/^01[016789]\d{7,8}$/.test(d)) return s.emit('msg', '휴대번호를 정확히 입력해주세요 (예: 010-1234-5678)');
+    phone = d.length == 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
     let p = S.people.find((x) => x.group == group && x.name == name);
     if (p && p.token && p.token != t)
       return s.emit(
@@ -488,10 +491,12 @@ io.on('connection', (s) => {
         id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         name,
         group,
+        phone,
         token: null,
       };
       S.people.push(p);
     }
+    p.phone = phone; // 재입장 시 최신 번호로 갱신 (state는 DB에 통째로 저장됨)
     if (!p.token) p.token = token();
     s.data.pid = p.id;
     s.emit('token', p.token);

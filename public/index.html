@@ -470,6 +470,9 @@
       }
       .qrbox img {
         width: 100%;
+        height: auto;
+        max-height: none; /* 전역 img 규칙(max-height 260px)이 QR을 눌러 작아 보이던 문제 해결 */
+        aspect-ratio: 1 / 1;
         background: #fff;
         padding: 8px;
         border-radius: 12px;
@@ -835,7 +838,18 @@
 
       // ----- 참가자 화면 -----
       function join() {
-        sock.emit('join', { group: grp, name: $('#nm').value, token: localStorage.tok });
+        sock.emit('join', {
+          group: grp,
+          name: $('#nm').value,
+          phone: $('#ph').value,
+          token: localStorage.tok,
+        });
+      }
+      // 숫자만 입력해도 010-1234-5678 형태로 자동 표시
+      function fmtPhone(el) {
+        const d = el.value.replace(/\D/g, '').slice(0, 11);
+        el.value =
+          d.length > 7 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d;
       }
       function P() {
         if (!S.me) {
@@ -847,7 +861,9 @@
             .join('');
           return `<p class="note">소속을 선택하고 이름을 입력한 뒤 입장하세요.</p>
       <div class="row">${chips}</div>
-      <div class="row"><input id="nm" placeholder="이름 입력" maxlength="20" onkeydown="if(event.key=='Enter')join()"></div>
+      <div class="row"><input id="nm" placeholder="이름 입력" maxlength="20"></div>
+      <div class="row"><input id="ph" type="tel" inputmode="numeric" autocomplete="tel" placeholder="휴대번호 (예: 010-1234-5678)" maxlength="13" oninput="fmtPhone(this)" onkeydown="if(event.key=='Enter')join()"></div>
+      <p class="note">휴대번호는 경품 안내와 정산 연락에 사용돼요.</p>
       <div class="row"><button class="b p bb" onclick="join()">입장</button></div>`;
         }
         const head = `<p class="note">${S.me.label}님 접속 중</p>`;
