@@ -523,7 +523,8 @@ io.on('connection', (s) => {
     tried.push(p.id);
     const answers = S.answers[S.q] || (S.answers[S.q] = {});
     answers[p.id] = text;
-    if (judge(q, text)) addWinner(p.id, Date.now() - S.qStart);
+    // 1등(첫 정답자)이 나오면 즉시 마감. 정답과 순위는 진행자가 '정답자 공개'를 누를 때까지 비공개
+    if (judge(q, text) && addWinner(p.id, Date.now() - S.qStart) == 1) S.qOpen = false;
     push();
   });
   s.on('admin', ({ key } = {}) => {
