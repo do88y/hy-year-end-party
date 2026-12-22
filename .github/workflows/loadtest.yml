@@ -1,0 +1,37 @@
+name: Load test
+
+# Actions 탭 → Load test → Run workflow 로 실행합니다. (설치 불필요)
+# 저장소 Settings → Secrets and variables → Actions 에 ADMIN_KEY 를 등록해야 합니다.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '테스트할 서버 주소 (예: https://party-app.onrender.com)'
+        required: true
+      users:
+        description: '가상 참가자 수'
+        default: '80'
+      answer:
+        description: '제출할 답 (정답을 넣으면 1등 자동 마감까지 테스트)'
+        default: '1'
+      reset:
+        description: '끝나고 /reset 실행 (yes 입력 시, 행사 전 리허설에서만)'
+        default: 'no'
+
+jobs:
+  loadtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save socket.io-client@4.7.5
+      - run: node loadtest/loadtest.js
+        env:
+          TARGET: ${{ inputs.target }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          USERS: ${{ inputs.users }}
+          ANSWER: ${{ inputs.answer }}
+          RESET: ${{ inputs.reset }}
