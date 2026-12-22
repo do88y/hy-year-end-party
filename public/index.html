@@ -499,7 +499,18 @@
         overflow-wrap: break-word;
       }
       .scr .quiz-screen > h3 {
+        display: flex; /* 문제 번호와 본문을 나눠서 둘째 줄부터 번호 뒤에 맞춤 */
+        align-items: baseline;
+        gap: 0.35em;
         line-height: 1.35;
+      }
+      .scr .quiz-screen > h3 .qno {
+        flex: none;
+        white-space: nowrap;
+      }
+      .scr .quiz-screen > h3 .qtxt {
+        flex: 1;
+        min-width: 0;
       }
       .scr .quiz-screen > .quiz-choices > div {
         padding-left: 1.5em; /* 보기가 두 줄이 되면 번호 뒤에 맞춰 정렬 */
@@ -758,7 +769,7 @@
               ? `<div class="quiz-time">남은 시간 <span data-end="${q.end}"></span></div>`
               : '';
           const ans = q.revealed && q.ans ? `<div class="quiz-ans">정답: ${q.ans}</div>` : '';
-          return `<div class="big c quiz-screen ${q.revealed ? 'quiz-done' : ''}"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
+          return `<div class="big c quiz-screen ${q.revealed ? 'quiz-done' : ''}"><h3><span class="qno">Q${q.no}/${q.total}.</span><span class="qtxt">${q.text}</span></h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
         }
         return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${input}
     <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.revealed && q.ref ? `<div class="ref"><b>참고문헌</b>\n${q.ref}</div>` : ''}</div>`;
