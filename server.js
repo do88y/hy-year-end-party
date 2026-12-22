@@ -187,6 +187,7 @@ const safeImage = (v) => {
   const f = String(v || '').trim();
   return /^[\p{L}\p{M}\p{N}_. ()-]+$/u.test(f) ? f : '';
 };
+const ph = (id) => (person(id) || {}).phone || '';
 const csvCell = (v) => {
   const text = String(v == null ? '' : v);
   return /^[=+\-@]/.test(text) ? "'" + text : text;
@@ -573,32 +574,36 @@ app.get('/reset', (q, r) => {
 app.get('/export/results.csv', (q, r) => {
   if (q.query.key != KEY) return r.sendStatus(403);
   const label = { sold: '낙찰', unsold: '유찰', live: '진행중', wait: '대기' };
-  const rows = [['[경매 결과]'], ['소장품', '기증자', '낙찰자', '금액(원)', '상태']];
+  const rows = [['[경매 결과]'], ['소장품', '기증자', '낙찰자', '금액(원)', '상태', '낙찰자 휴대번호']];
   const per = {};
   S.items.forEach((i) => {
     const sold = i.status == 'sold';
-    rows.push([i.name, i.donor, sold ? nm(i.by) : '', sold ? i.price : '', label[i.status]]);
+    rows.push([i.name, i.donor, sold ? nm(i.by) : '', sold ? i.price : '', label[i.status], sold ? ph(i.by) : '']);
     if (sold) {
       const k = nm(i.by);
-      per[k] = per[k] || { n: 0, sum: 0 };
+      per[k] = per[k] || { n: 0, sum: 0, phone: ph(i.by) };
       per[k].n++;
       per[k].sum += i.price;
     }
   });
-  rows.push([], ['[낙찰자별 합계 (정산용)]'], ['이름', '낙찰 개수', '합계(원)']);
-  Object.entries(per).forEach(([k, v]) => rows.push([k, v.n, v.sum]));
-  rows.push([], ['[퀴즈 문제별 순위]'], ['문제', '순위', '이름', '응답시간(ms)']);
+  rows.push([], ['[낙찰자별 합계 (정산용)]'], ['이름', '낙찰 개수', '합계(원)', '휴대번호']);
+  Object.entries(per).forEach(([k, v]) => rows.push([k, v.n, v.sum, v.phone]));
+  rows.push([], ['[퀴즈 문제별 순위]'], ['문제', '순위', '이름', '응답시간(ms)', '휴대번호']);
   const cnt = {};
+  const cntPh = {};
   Object.entries(S.wins).forEach(([k, a]) =>
     a.forEach((w, i) => {
-      rows.push(['Q' + (+k + 1), i + 1, nm(w.pid), w.ms == null ? '(진행자 인정)' : w.ms]);
+      rows.push(['Q' + (+k + 1), i + 1, nm(w.pid), w.ms == null ? '(진행자 인정)' : w.ms, ph(w.pid)]);
       const n = nm(w.pid);
       cnt[n] = cnt[n] || [0, 0, 0, 0];
       cnt[n][Math.min(i, 3)]++;
+      cntPh[n] = ph(w.pid);
     }),
   );
-  rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등', '4등 이하']);
-  Object.entries(cnt).forEach(([k, v]) => rows.push([k, ...v]));
+  rows.push([], ['[퀴즈 사람별 등수 횟수]'], ['이름', '1등', '2등', '3등', '4등 이하', '휴대번호']);
+  Object.entries(cnt).forEach(([k, v]) => rows.push([k, ...v, cntPh[k]]));
+  rows.push([], ['[참가자 명단]'], ['이름', '소속', '휴대번호']);
+  S.people.forEach((x) => rows.push([x.name, x.group, x.phone || '']));
   const body = rows
     .map((x) => x.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(','))
     .join('\n');
