@@ -508,6 +508,7 @@
       }
       .scr .quiz-screen > h3 {
         display: contents; /* 번호와 본문을 격자 칸에 바로 배치 */
+        font-size: clamp(29px, 4.4vw, 48px); /* 문제 글자 크기 (기존의 70%) */
         line-height: 1.35;
       }
       .scr .quiz-screen > h3 .qno {
@@ -652,6 +653,36 @@
       .c h3 {
         white-space: pre-line;
       }
+      /* 참가자 폰 퀴즈: 문제 번호는 문제 위 한 줄, 문제와 보기는 왼쪽 정렬 */
+      .pq-no {
+        margin: 0 0 4px;
+        color: var(--ac);
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .c h3.pq-text {
+        margin: 0 0 12px;
+        font-size: 19px;
+        line-height: 1.5;
+        text-align: left;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+      }
+      .opt.pq-opt {
+        display: flex;
+        gap: 0.5em;
+        align-items: baseline;
+        padding: 13px 14px;
+        font-size: 16px;
+        line-height: 1.45;
+        text-align: left;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+      }
+      .pq-opt .on {
+        flex: none;
+        font-weight: 800;
+      }
     </style>
   </head>
   <body>
@@ -778,7 +809,7 @@
             input = q.choices
               .map(
                 (c, k) =>
-                  `<button class="b opt" onclick="sock.emit('answer',{text:'${k + 1}'})">${c}</button>`,
+                  `<button class="b opt pq-opt" onclick="sock.emit('answer',{text:'${k + 1}'})"><span class="on">${k + 1}.</span><span>${c}</span></button>`,
               )
               .join('');
           else
@@ -798,7 +829,7 @@
           const ans = q.revealed && q.ans ? `<div class="quiz-ans">정답: ${q.ans}</div>` : '';
           return `<div class="big c quiz-screen ${q.revealed ? 'quiz-done' : ''}"><h3><span class="qno">Q${q.no}/${q.total}.</span><span class="qtxt">${q.text}</span></h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
         }
-        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><h3>Q${q.no}/${q.total}. ${q.text}</h3>${pic(q.img)}${input}
+        return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><div class="pq-no">Q${q.no} / ${q.total}</div><h3 class="pq-text">${q.text}</h3>${pic(q.img)}${input}
     <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.revealed && q.ref ? `<div class="ref"><b>참고문헌</b>\n${q.ref}</div>` : ''}</div>`;
       }
 
