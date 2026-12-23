@@ -502,6 +502,10 @@ setInterval(() => {
 }, 500);
 
 io.on('connection', (s) => {
+  // 잘못된 요청(null, 문자열 등) 하나로 서버가 죽지 않도록 객체가 아닌 이벤트는 버림
+  s.use(([, data], next) => {
+    if (data && typeof data == 'object' && !Array.isArray(data)) next();
+  });
   const P = () => person(s.data.pid);
   s.on('hello', ({ token: t } = {}) => {
     const p = t && S.people.find((x) => x.token == t);

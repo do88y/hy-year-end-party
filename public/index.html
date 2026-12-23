@@ -998,15 +998,21 @@
         render();
         sock.emit('bid', request);
       }
+      let lastHtml = '';
       function render() {
         if (!S) return;
-        const keep = {};
-        document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
-        const f = document.activeElement && document.activeElement.id;
-        $('#v').innerHTML =
+        const next =
           '<div class="hd">🎄 2026 예방의학 · 의공학교실 연합 송년회 ✨</div>' +
           (ROLE == 'admin' ? A() : ROLE == 'screen' ? Sc() : P()) +
           modal();
+        // 화면 내용이 같으면 다시 그리지 않음: 다른 사람의 입장·제출로 입력창이 새로 그려져
+        // 한글 조합이 깨지거나 키보드가 내려가는 것을 방지
+        if (next === lastHtml) return;
+        lastHtml = next;
+        const keep = {};
+        document.querySelectorAll('input[id],select[id]').forEach((e) => (keep[e.id] = e.value));
+        const f = document.activeElement && document.activeElement.id;
+        $('#v').innerHTML = next;
         for (const k in keep) {
           const e = document.getElementById(k);
           if (e) e.value = keep[k];
