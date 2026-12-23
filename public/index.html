@@ -596,7 +596,7 @@
         margin-top: 30px;
         font-size: clamp(44px, 6.4vw, 104px);
       }
-      /* 대기화면 눈 내리는 효과 (CSS 애니메이션, 대기 단계에서만 표시) */
+      /* 프로젝터 눈 내리는 효과 (CSS 애니메이션, 모든 단계에서 표시. 글자는 눈보다 위 레이어) */
       #snow {
         position: fixed;
         inset: 0;
@@ -685,6 +685,36 @@
       .pq-opt .on {
         flex: none;
         font-weight: 800;
+      }
+      /* 문제별 1등 모아보기 (프로젝터) */
+      .scr .rank-view h3 {
+        font-size: clamp(36px, 5vw, 72px);
+      }
+      .scr .rank-list {
+        list-style: none;
+        margin: 28px auto 0;
+        padding: 0;
+        max-width: 1500px;
+        column-count: 2;
+        column-gap: 60px;
+        text-align: left;
+      }
+      .scr .rank-list.few {
+        column-count: 1;
+        max-width: 800px;
+      }
+      .scr .rank-list li {
+        display: flex;
+        gap: 0.8em;
+        align-items: baseline;
+        padding: 0.25em 0;
+        font-size: clamp(22px, 2.6vw, 40px);
+        break-inside: avoid;
+      }
+      .scr .rank-list li b {
+        flex: none;
+        min-width: 2.6em;
+        color: #ffe188;
       }
     </style>
   </head>
@@ -871,7 +901,15 @@
       }
 
       // ----- 프로젝터 화면: 진행자가 고른 단계를 보여주고, QR은 대기 화면에서만 표시 -----
+      function rankView() {
+        const f = S.firsts || [];
+        const rows = f.map((x) => `<li><b>Q${x.q}</b><span>${x.who}</span></li>`).join('');
+        return `<div class="big c rank-view"><h3>🏆 문제별 1등</h3>${
+          rows ? `<ol class="rank-list ${f.length <= 6 ? 'few' : ''}">${rows}</ol>` : '<p class="mu">아직 1등이 없어요</p>'
+        }</div>`;
+      }
       function screenMain() {
+        if (S.rankOn) return rankView();
         const live = S.items.find((i) => i.id == S.liveId);
         const viewed = S.items.find((i) => i.id == S.auctionViewId);
         if (S.phase == 'quiz')
@@ -934,6 +972,7 @@
 <div class="c"><h3>퀴즈</h3><div class="mu">${q ? '진행: Q' + q.no + '/' + q.total + (q.open ? ' · 진행 중' : ' · 마감') : '시작 전'}${S.screenQ && q && S.screenQ.no != q.no ? ' · 프로젝터에 Q' + S.screenQ.no + ' 표시 중' : ''}</div>
   <div class="row"><button class="b p bb" ${canStartQ ? '' : 'disabled'} onclick="cmd({t:'qstart'})">퀴즈 시작</button></div>
   <div class="row"><button class="b ok bb" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
+  <div class="row"><button class="b" onclick="cmd({t:'rank',on:${!S.rankOn}})">${S.rankOn ? '순위 화면 닫기' : '역대 1등 보기'}</button></div>
   <div class="row"><button class="b" ${(S.screenQ || q || {}).ref ? '' : 'disabled'} onclick="cmd({t:'ref',on:${!S.refOn}})">${S.refOn ? '순위 화면으로' : '참고문헌 보기'}</button></div>
   <div class="row"><button class="b" ${q && !q.open && (S.screenQ || q).no > 1 ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
   ${S.screenQ && q && S.screenQ.no != q.no ? `<button class="b" onclick="cmd({t:'qcur'})">현재 문제로</button>` : ''}
@@ -976,10 +1015,7 @@
           const e = document.getElementById(f);
           if (e && e.focus) e.focus();
         }
-        document.body.classList.toggle(
-          'show-snow',
-          ROLE == 'screen' && S.phase != 'quiz' && S.phase != 'auction',
-        );
+        document.body.classList.toggle('show-snow', ROLE == 'screen'); // 프로젝터는 모든 단계에서 눈 내림
       }
     </script>
   </body>

@@ -122,6 +122,7 @@ const fresh = () => ({
   qReveal: {},
   alog: [], // 제출 기록 전체 (정답·오답·마감 후·중복), 문의 대응용
   refOn: false,
+  rankOn: false,
 });
 
 // ---------- 저장 (Postgres 또는 파일) ----------
@@ -245,6 +246,17 @@ function view() {
       ref: !open && S.qReveal[index] ? html(q.ref) : '', // 정답 공개 후에만 전송
     };
   };
+  const seenFirst = new Set();
+  const firsts = Object.keys(S.wins)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .filter((k) => S.qReveal[k])
+    .flatMap((k) => {
+      const w = (S.wins[k] || [])[0];
+      if (!w || seenFirst.has(w.pid)) return [];
+      seenFirst.add(w.pid);
+      return [{ q: k + 1, who: html(nm(w.pid)) }];
+    });
   const q = quizView(S.q, S.qOpen),
     screenQ = S.screenQ == null ? q : quizView(S.screenQ, false),
     sold = S.items.find((i) => i.id == S.lastSold);
@@ -254,6 +266,8 @@ function view() {
     focus: S.focus,
     focusSeq: S.focusSeq || 0,
     refOn: !!S.refOn,
+    rankOn: !!S.rankOn,
+    firsts, // 공개된 문제의 1등 (같은 사람은 한 번만)
     liveId: S.live,
     auctionViewId: S.auctionView,
     groups: GROUPS,
@@ -333,6 +347,7 @@ function flush() {
 
 // ---------- 진행자 명령 ----------
 function cmd(c) {
+  if (c.t != 'rank') S.rankOn = false; // 다른 조작을 하면 프로젝터는 역대 1등 화면에서 나옴
   if (c.t != 'ref') S.refOn = false; // 다른 조작을 하면 프로젝터는 참고문헌 화면에서 나옴
   const it = c.id && S.items.find((x) => x.id == c.id);
   switch (c.t) {
@@ -452,6 +467,9 @@ function cmd(c) {
       }
       break;
     }
+    case 'rank': // 프로젝터에 지금까지의 문제별 1등 화면 켜기/끄기
+      S.rankOn = !!c.on;
+      break;
     case 'ref': // 프로젝터에 참고문헌 화면 켜기/끄기
       S.refOn = !!c.on;
       break;
