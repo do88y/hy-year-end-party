@@ -120,6 +120,7 @@ const fresh = () => ({
   tried: {},
   answers: {},
   qReveal: {},
+  alog: [], // 제출 기록 전체 (정답·오답·마감 후·중복), 문의 대응용
   refOn: false,
 });
 
@@ -423,6 +424,7 @@ function cmd(c) {
       const index = Number.isInteger(c.index) ? c.index : S.q;
       if (S.quiz[index]) {
         S.q = index;
+        (S.alog = S.alog || []).push({ q: index, st: 'restart', at: Date.now() });
         S.wins[index] = [];
         S.tried[index] = [];
         S.answers[index] = {};
@@ -538,17 +540,33 @@ io.on('connection', (s) => {
   s.on('answer', ({ text } = {}) => {
     const p = P(),
       q = S.quiz[S.q];
-    if (!p || !q || !S.qOpen) return;
+    if (!p || !q) return;
     text = String(text || '')
       .trim()
       .slice(0, 100);
+    const ok = judge(q, text);
+    // 모든 제출을 기록. 미반영(마감 후·중복)은 같은 사람·문제당 5건까지만 남겨 기록이 불어나지 않게 함
+    const log = (st) => {
+      S.alog = S.alog || [];
+      if (st != 'ok' && S.alog.filter((a) => a.q == S.q && a.pid == p.id && a.st != 'ok').length >= 5) return;
+      S.alog.push({ q: S.q, pid: p.id, text, ok, st, ms: Date.now() - S.qStart, at: Date.now() });
+    };
+    if (!S.qOpen) {
+      log('late');
+      return save();
+    }
     const tried = S.tried[S.q] || (S.tried[S.q] = []);
-    if (tried.includes(p.id)) return s.emit('msg', '이미 답을 제출했어요');
+    if (tried.includes(p.id)) {
+      log('dup');
+      save();
+      return s.emit('msg', '이미 답을 제출했어요');
+    }
     tried.push(p.id);
+    log('ok');
     const answers = S.answers[S.q] || (S.answers[S.q] = {});
     answers[p.id] = text;
     // 1등(첫 정답자)이 나오면 즉시 마감하고 정답자까지 공개
-    if (judge(q, text) && addWinner(p.id, Date.now() - S.qStart) == 1) {
+    if (ok && addWinner(p.id, Date.now() - S.qStart) == 1) {
       S.qOpen = false;
       S.qReveal[S.q] = true; // 마감과 동시에 정답·순위 공개 (진행자 버튼 불필요)
       S.screenQ = null;
@@ -625,6 +643,35 @@ app.get('/export/results.csv', (q, r) => {
   const body = rows
     .map((x) => x.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(','))
     .join('\n');
+  r.type('text/csv; charset=utf-8').send('\uFEFF' + body);
+});
+
+// 퀴즈 제출 기록 전체 (정답·오답·마감 후·중복) - 문의 대응용
+app.get('/export/answers.csv', (q, r) => {
+  if (q.query.key != KEY) return r.sendStatus(403);
+  const label = {
+    ok: '접수',
+    late: '마감 후 제출(미반영)',
+    dup: '중복 제출(미반영)',
+    restart: '--- 진행자가 이 문제를 다시 시작 (이전 기록은 무효) ---',
+  };
+  const kst = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false });
+  const rows = [['문제', '이름', '제출 답', '정답 여부', '처리', '문제 시작 후(ms)', '제출 시각(KST)', '휴대번호']];
+  (S.alog || []).forEach((a) => {
+    const qq = S.quiz[a.q];
+    const pick = qq && qq.choices.length && /^\d+$/.test(a.text) ? `${a.text}번: ${qq.choices[a.text - 1] || ''}` : a.text;
+    rows.push([
+      'Q' + (a.q + 1),
+      a.pid ? nm(a.pid) : '',
+      a.st == 'restart' ? '' : pick,
+      a.st == 'restart' ? '' : a.ok ? '정답' : '오답',
+      label[a.st],
+      a.ms == null ? '' : a.ms,
+      kst(a.at),
+      a.pid ? ph(a.pid) : '',
+    ]);
+  });
+  const body = rows.map((x) => x.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   r.type('text/csv; charset=utf-8').send('\uFEFF' + body);
 });
 

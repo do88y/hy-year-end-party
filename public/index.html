@@ -943,7 +943,8 @@
 </div>
 <div class="c"><h3>소장품 (${S.items.length})</h3>${items}</div>
 <div class="c"><h3>접속 현황 (${joined.length}명)</h3>${joined.map((p) => `<div class="mu">${p.label} <a href="#" onclick="cmd({t:'release',pid:'${p.id}'});return false">해제</a></div>`).join('') || '<div class="mu">없음</div>'}</div>
-<div class="c"><a href="/export/results.csv?key=${encodeURIComponent(KEYQ)}">결과 CSV 내려받기</a></div>`;
+<div class="c"><a href="/export/results.csv?key=${encodeURIComponent(KEYQ)}">결과 CSV 내려받기</a></div>
+  <div class="c"><a href="/export/answers.csv?key=${encodeURIComponent(KEYQ)}">퀴즈 제출 기록 CSV 내려받기</a></div>`;
       }
       function modal() {
         if (!bid) return '';
