@@ -94,6 +94,7 @@ function init() {
       secs: +x['제한시간(초)'] || 0,
       img: x['이미지파일명'],
       ref: x['참고문헌'] || '',
+      refImg: x['참고이미지'] || '', // public/img 파일명, 여러 개는 |로 구분
       choices:
         t == 'OX'
           ? ['O', 'X']
@@ -244,6 +245,7 @@ function view() {
       end: open && q.secs ? S.qStart + q.secs * 1000 : 0,
       ans: !open && S.qReveal[index] ? html(ansText(q)) : null,
       ref: !open && S.qReveal[index] ? html(q.ref) : '', // 정답 공개 후에만 전송
+      refImgs: !open && S.qReveal[index] ? String(q.refImg || '').split('|').map(safeImage).filter(Boolean) : [],
     };
   };
   const seenFirst = new Set();

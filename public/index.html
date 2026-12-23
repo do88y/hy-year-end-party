@@ -652,6 +652,13 @@
       .scr .quiz-refview h3 {
         font-size: clamp(30px, 4vw, 56px);
       }
+      .ref-imgs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 12px;
+      }
       /* CSV 문제의 줄바꿈을 화면에 그대로 표시 */
       .c h3 {
         white-space: pre-line;
@@ -820,10 +827,12 @@
           `${x.rank}등 ${x.who}${x.ms != null ? ' (' + (x.ms / 1000).toFixed(2) + '초)' : ''}`;
         return `<div class="quiz-wins">${w.map((x) => `<div>${line(x)}</div>`).join('') || '<span class="mu">아직 정답자가 없어요</span>'}</div>`;
       }
+      const hasRef = (q) => !!(q && (q.ref || (q.refImgs && q.refImgs.length)));
+      const refPics = (q) => `<div class="ref-imgs">${q.refImgs.map(pic).join('')}</div>`;
       function refView(q) {
         const n = q.ref.length,
           size = n <= 150 ? 'clamp(28px,3.2vw,44px)' : n <= 400 ? 'clamp(22px,2.4vw,32px)' : 'clamp(17px,1.8vw,24px)';
-        return `<div class="big c quiz-refview"><h3>Q${q.no} 정답: ${q.ans}</h3><div class="quiz-ref" style="font-size:${size}"><b>참고문헌</b>\n${q.ref}</div></div>`;
+        return `<div class="big c quiz-refview"><h3>Q${q.no} 정답: ${q.ans}</h3><div class="quiz-ref" style="font-size:${size}"><b>참고문헌</b>\n${q.ref}</div>${refPics(q)}</div>`;
       }
       function sendA() {
         const v = $('#ans').value.trim();
@@ -850,7 +859,7 @@
         } else if (ROLE == 'screen' && q.choices.length)
           input = q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('');
         if (ROLE == 'screen') {
-          if (S.refOn && q.revealed && q.ref) return refView(q);
+          if (S.refOn && q.revealed && hasRef(q)) return refView(q);
           const choices =
             !q.revealed && q.choices.length
               ? `<div class="quiz-choices">${q.choices.map((c, k) => `<div>${k + 1}. ${c}</div>`).join('')}</div>`
@@ -863,7 +872,7 @@
           return `<div class="big c quiz-screen ${q.revealed ? 'quiz-done' : ''}"><h3><span class="qno">Q${q.no}/${q.total}.</span><span class="qtxt">${q.text}</span></h3>${pic(q.img)}${choices}${time}${ans}${q.started ? winBox(q.no, q.revealed) : ''}</div>`;
         }
         return `<div class="${ROLE == 'screen' ? 'big ' : ''}c"><div class="pq-no">Q${q.no} / ${q.total}</div><h3 class="pq-text">${q.text}</h3>${pic(q.img)}${input}
-    <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.revealed && q.ref ? `<div class="ref"><b>참고문헌</b>\n${q.ref}</div>` : ''}</div>`;
+    <p class="mu">${q.open ? '진행 중 <span data-end="' + q.end + '"></span>' : q.started ? '마감' + (q.ans ? ' · 정답: ' + q.ans : '') : '준비 중'}</p>${q.revealed && hasRef(q) ? `<div class="ref"><b>참고문헌</b>\n${q.ref}${refPics(q)}</div>` : ''}</div>`;
       }
 
       // ----- 참가자 화면 -----
@@ -973,7 +982,7 @@
   <div class="row"><button class="b p bb" ${canStartQ ? '' : 'disabled'} onclick="cmd({t:'qstart'})">퀴즈 시작</button></div>
   <div class="row"><button class="b ok bb" ${q ? '' : 'disabled'} onclick="cmd({t:'qreveal'})">정답자 공개</button></div>
   <div class="row"><button class="b" onclick="cmd({t:'rank',on:${!S.rankOn}})">${S.rankOn ? '순위 화면 닫기' : '역대 1등 보기'}</button></div>
-  <div class="row"><button class="b" ${(S.screenQ || q || {}).ref ? '' : 'disabled'} onclick="cmd({t:'ref',on:${!S.refOn}})">${S.refOn ? '순위 화면으로' : '참고문헌 보기'}</button></div>
+  <div class="row"><button class="b" ${hasRef(S.screenQ || q) ? '' : 'disabled'} onclick="cmd({t:'ref',on:${!S.refOn}})">${S.refOn ? '순위 화면으로' : '참고문헌 보기'}</button></div>
   <div class="row"><button class="b" ${q && !q.open && (S.screenQ || q).no > 1 ? '' : 'disabled'} onclick="cmd({t:'qprev'})">이전 문제</button>
   ${S.screenQ && q && S.screenQ.no != q.no ? `<button class="b" onclick="cmd({t:'qcur'})">현재 문제로</button>` : ''}
   <button class="b" ${q ? '' : 'disabled'} onclick="if(confirm('현재 문제의 응답과 순위만 지우고 다시 시작할까요?'))cmd({t:'qrestart'})">다시 시작</button></div>
