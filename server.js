@@ -545,11 +545,13 @@ io.on('connection', (s) => {
       .trim()
       .slice(0, 100);
     const ok = judge(q, text);
+    // 이미 다른 문제에서 1등을 한 사람이 맞히면: 순위에 올리지 않고 문제도 마감하지 않음 (선물 중복 방지)
+    const skip = ok && Object.entries(S.wins).some(([k, a]) => +k !== S.q && a[0] && a[0].pid == p.id);
     // 모든 제출을 기록. 미반영(마감 후·중복)은 같은 사람·문제당 5건까지만 남겨 기록이 불어나지 않게 함
     const log = (st) => {
       S.alog = S.alog || [];
       if (st != 'ok' && S.alog.filter((a) => a.q == S.q && a.pid == p.id && a.st != 'ok').length >= 5) return;
-      S.alog.push({ q: S.q, pid: p.id, text, ok, st, ms: Date.now() - S.qStart, at: Date.now() });
+      S.alog.push({ q: S.q, pid: p.id, text, ok, skip: st == 'ok' && skip, st, ms: Date.now() - S.qStart, at: Date.now() });
     };
     if (!S.qOpen) {
       log('late');
@@ -566,7 +568,7 @@ io.on('connection', (s) => {
     const answers = S.answers[S.q] || (S.answers[S.q] = {});
     answers[p.id] = text;
     // 1등(첫 정답자)이 나오면 즉시 마감하고 정답자까지 공개
-    if (ok && addWinner(p.id, Date.now() - S.qStart) == 1) {
+    if (ok && !skip && addWinner(p.id, Date.now() - S.qStart) == 1) {
       S.qOpen = false;
       S.qReveal[S.q] = true; // 마감과 동시에 정답·순위 공개 (진행자 버튼 불필요)
       S.screenQ = null;
@@ -665,7 +667,7 @@ app.get('/export/answers.csv', (q, r) => {
       a.pid ? nm(a.pid) : '',
       a.st == 'restart' ? '' : pick,
       a.st == 'restart' ? '' : a.ok ? '정답' : '오답',
-      label[a.st],
+      label[a.st] + (a.skip ? ' · 이전 1등이라 순위에서 제외' : ''),
       a.ms == null ? '' : a.ms,
       kst(a.at),
       a.pid ? ph(a.pid) : '',
