@@ -14,6 +14,9 @@ on:
       answer:
         description: '제출할 답 (정답을 넣으면 1등 자동 마감까지 테스트)'
         default: '1'
+      ramp_ms:
+        description: '입장을 분산할 시간(ms). 0이면 80명이 한꺼번에 입장 (실제 행사는 수 분에 걸쳐 입장)'
+        default: '0'
       reset:
         description: '끝나고 /reset 실행 (yes 입력 시, 행사 전 리허설에서만)'
         default: 'no'
@@ -34,4 +37,5 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           USERS: ${{ inputs.users }}
           ANSWER: ${{ inputs.answer }}
+          RAMP_MS: ${{ inputs.ramp_ms }}
           RESET: ${{ inputs.reset }}

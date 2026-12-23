@@ -285,7 +285,25 @@ function view() {
     ),
   };
 }
+// 상태 전송은 최대 0.15초에 한 번만: 같은 순간에 여러 이벤트(80명 동시 입장·답 제출 등)가 와도
+// 첫 이벤트는 바로 보내고 나머지는 묶어서 한 번에 보낸다 (전송 횟수 N² → 2N)
+const PUSH_GAP = 150;
+let pushAt = 0,
+  pushTimer = null;
 function push() {
+  const wait = pushAt + PUSH_GAP - Date.now();
+  if (wait <= 0) {
+    pushAt = Date.now();
+    flush();
+  } else if (!pushTimer) {
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      pushAt = Date.now();
+      flush();
+    }, wait);
+  }
+}
+function flush() {
   const v = view();
   const people = S.people.map((p) => ({
     id: p.id,

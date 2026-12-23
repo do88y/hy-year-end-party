@@ -154,7 +154,8 @@ async function main() {
   const slow = [pct(okOnly(joinMs), 95), pct(okOnly(bcastMs), 95), pct(okOnly(answerMs), 95)].some(
     (v) => v > P95_LIMIT,
   );
-  console.log(`\n${fails ? '❌ 실패 ' + fails + '건' : '✅ 실패 없음'} / p95 기준 ${P95_LIMIT}ms ${slow ? '초과' : '이내'}`);
+  console.log(`\n${fails ? '❌ 실패 ' + fails + '건' : '✅ 모든 요청 성공'}`);
+  console.log(`${slow ? '⚠️ 속도 기준 초과' : '✅ 속도 기준 이내'} (p95 ${P95_LIMIT}ms 이하여야 통과, 초과 시 종료코드 1)`);
 
   [admin, ...people].forEach((c) => c.s && c.s.close());
   if (RESET) {
